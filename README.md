@@ -1,6 +1,8 @@
 # CarryAll
 
-![[CarryAll.jpg]]
+<p align="center">
+  <img src="./CarryAll.jpg" alt="CarryAll" width="100%">
+</p>
 
 **Your bag should be more than a place to keep loot.**
 
