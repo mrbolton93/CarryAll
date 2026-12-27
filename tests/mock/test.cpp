@@ -287,6 +287,39 @@ int main(){
     entering=false;in_vehicle=true;pickup();check();
     assert(hidden.active&&!visible&&restore_calls==r);
     in_vehicle=false;check();assert(hidden.active&&!visible);
+    // Live v0.3.5 regression: on vehicle entry the game moves the worn bag to
+    // the hand slot (same GUID) about 0.5 s after the entering predicate.
+    r=restore_calls;entering=true;check();
+    write32(records[5],0x24,HAND_BAG_SLOT);visible=true;check();
+    assert(hidden.active&&!visible&&restore_calls==r);
+    entering=false;in_vehicle=true;visible=true;check();
+    assert(hidden.active&&!visible&&restore_calls==r);
+    // On exit the bag may stay in hand briefly before returning to the back.
+    in_vehicle=false;visible=true;check();
+    assert(hidden.active&&hidden.suspended&&!visible&&restore_calls==r);
+    write32(records[5],0x24,BAG_SLOT);check();
+    assert(hidden.active&&!hidden.suspended&&!visible&&restore_calls==r);
+    // If it never returns to the back, the bounded wait ends the stow.
+    entering=true;check();write32(records[5],0x24,HAND_BAG_SLOT);check();
+    entering=false;check();assert(hidden.active&&!visible);
+    hidden.resume_deadline=Clock::now()-std::chrono::seconds(1);check();
+    assert(!hidden.active&&visible);
+    write32(records[5],0x24,BAG_SLOT);
+    // Uncertain weapon attachment still releases the override in a vehicle.
+    run_quick();entering=true;check();write32(records[5],0x24,HAND_BAG_SLOT);
+    point_available=false;check();assert(hidden.active&&visible&&!hidden.override_applied);
+    point_available=true;check();assert(!visible);
+    // A different bag in hand, with no back bag, is not the original.
+    children[4]={620};write32(records[4],0x38,1);check();assert(!hidden.active&&visible);
+    entering=false;write32(records[5],0x24,BAG_SLOT);pickup();
+    // With no vehicle involved, moving the bag to the hand still ends the stow.
+    run_quick();write32(records[5],0x24,HAND_BAG_SLOT);check();
+    assert(!hidden.active&&visible);write32(records[5],0x24,BAG_SLOT);
+    // Vehicle persistence disabled: no exception.
+    settings.resume_after_vehicle=false;run_quick();entering=true;
+    write32(records[5],0x24,HAND_BAG_SLOT);check();assert(!hidden.active&&visible);
+    write32(records[5],0x24,BAG_SLOT);entering=false;settings.resume_after_vehicle=true;
+    run_quick();
     // A replacement back bag must not inherit an existing stow, even if the
     // original GUID is still present in the hand slot during vehicle entry.
     children[4]={5,620};write32(records[4],0x38,2);
@@ -384,5 +417,5 @@ int main(){
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, hand removal, slot swap, storage and manual identity guards\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards\n";
 }

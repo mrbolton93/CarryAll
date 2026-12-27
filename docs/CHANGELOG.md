@@ -129,3 +129,24 @@
 - Added regression coverage and complete maintainer/Claude Code handoff.
 - Strict C++20 synthetic tests passed. Windows SDK build and live verification
   pending; original GitHub reporter result not yet known.
+
+<!-- CarryAll v0.3.6 -->
+## v0.3.6 — vehicle entry fix
+
+- v0.3.5 live tests on Larp More Better passed for no bag, one back bag, two
+  bags, dropping the hand bag, dropping the back bag and partner-only bags.
+  Hand-only refusal could not be tested reliably: the character moves the bag
+  to the back within seconds.
+- Fixed a v0.3.5 regression: the weapon reappeared on entering a vehicle and
+  stayed visible after exit. Live logs show the worn bag leaving the back slot
+  for the hand slot about 0.5 s after the entering predicate. v0.3.5 treated
+  that as removing the bag and cleared the stow.
+- During a confirmed vehicle transition, keep the stow while the same original
+  bag GUID is in the hand slot and no bag is in the back slot. After exit, wait
+  up to VehicleResumeTimeoutMs for it to return to the back. On foot, moving
+  the bag to the hand still ends the stow.
+- The Bag state log line now includes the hand bag GUID.
+- Mock regression reproduced the failure before the fix and passes after it.
+- Built on Windows and live-tested on Larp More Better as both characters: one
+  bag and two bags through entry, driving and exit, retrieval with the same
+  ammo and attachments (including a suppressor), and dropping the bag on foot.

@@ -89,7 +89,7 @@ Restart after making changes. If a binding conflicts with the game or another mo
 
 - CarryAll currently requires one verified duffel worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. Two observed duffel record variants are recognized; stow is refused for an unrecognized back bag or ambiguous bag records.
 - Stow is virtual: it changes the weapon's visibility while preserving your original inventory item. It does not create an additional weapon slot or transfer a firearm to the bag's loot inventory. It does not disable the game's wanted system.
-- Vehicle persistence, retrieval modes, controller toggle and bag ownership checks were tested on Larp More Better with earlier versions. The v0.3.5 back/hand bag selection, vehicle entry and draw animation behavior are still awaiting live validation; the game can reset visibility during transitions.
+- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 and v0.3.6, as both characters. Other runners have not been tested.
 - Backpacks, additional loot capacity and partner weapon handoffs are planned rather than included in this release.
 - For offline, single-player use only. No multiplayer support is claimed.
 
@@ -120,13 +120,13 @@ Place the extracted SDK under `sdk/VISE-Offline-Luau-0.1.0-windows-x64/`, or pas
 .\build.ps1 -Generator "Visual Studio 17 2022"
 ```
 
-The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.3.5/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
+The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.3.6/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
 
 ```powershell
 Compress-Archive -LiteralPath @(
-    '.\releases\v0.3.5\CarryAll.asi',
+    '.\releases\v0.3.6\CarryAll.asi',
     '.\CarryAll.ini'
-) -DestinationPath '.\releases\CarryAll-v0.3.5-windows-x64.zip' -Force
+) -DestinationPath '.\releases\CarryAll-v0.3.6-windows-x64.zip' -Force
 ```
 
 Do not publish the package until it has passed a real Windows SDK build and in-game testing. The repository is source-only; prebuilt release archives are separate.
