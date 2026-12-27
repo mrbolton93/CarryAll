@@ -1,4 +1,4 @@
-// CarryAll v0.3.6 - one-key virtual stow, with read-only inventory diagnostics.
+// CarryAll v0.3.7 - one-key virtual stow, with read-only inventory diagnostics.
 // VISE 1.1 ABI prefix; no native inventory mutations.
 #include <windows.h>
 #include <Xinput.h>
@@ -29,7 +29,7 @@
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.3.6";
+constexpr auto VERSION = "0.3.7";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -140,7 +140,7 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.6 - edit the INI beside CarryAll.asi with the game closed.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.7 - edit the INI beside CarryAll.asi with the game closed.
 ; 0 = Disabled, 1 = Enabled (for Enabled and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
@@ -867,7 +867,7 @@ BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag,
     if (!count) return BagStatus::Empty;
     if (count>MAX_CARRIED_BAGS) return BagStatus::Ambiguous;
     Guid hand{}, seen_back{};
-    bool back_hash_known=false;
+    bool back_valid=false;
     // No child ordering assumptions. Only a positively verified back slot
     // enables stow; the hand record cannot select or replace that bag.
     for (uint32_t i=0;i<count;++i) {
@@ -881,7 +881,9 @@ BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag,
         if (slot==BAG_SLOT) {
             if (!zero_guid(seen_back)) return BagStatus::Ambiguous;
             seen_back=id;
-            back_hash_known=bag_item_hash(u32(child.bytes.data()+0x10));
+            // Bag types differ by source, so the item hash is not an allowlist.
+            // Owner, container and slot identify the worn bag; zero = incomplete.
+            back_valid=u32(child.bytes.data()+0x10)!=0;
         } else if (slot==HAND_BAG_SLOT) {
             if (!zero_guid(hand)) return BagStatus::Ambiguous;
             hand=id;
@@ -891,10 +893,10 @@ BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag,
         }
     }
     if (zero_guid(seen_back)) return BagStatus::BackMissing;
-    // Report the observed back identity even if its hash temporarily changed.
+    // Report the observed back identity even if its record is incomplete.
     // Existing vehicle transition grace may retain only the original override.
     bag=seen_back;
-    return back_hash_known?BagStatus::Present:BagStatus::ChildChanged;
+    return back_valid?BagStatus::Present:BagStatus::ChildChanged;
 }
 bool carried_bag(uint32_t inventory,const Guid& parent,Guid& bag) {
     return bag_status(inventory,parent,bag)==BagStatus::Present;
@@ -1717,7 +1719,7 @@ bool enqueue(const Record& rec, const std::string& traversal_parent, uint32_t de
     if (depth==2 && hash==BAG_PARENT_HASH && slot==BAG_PARENT_SLOT &&
         bag_owner(scan.inventory,rec)==BagOwner::Owned)
         ++scan.owned_containers;
-    const bool candidate=bag_item_hash(hash) && slot==BAG_SLOT;
+    const bool candidate=slot==BAG_SLOT; // any bag type; verified below
     if (candidate) {
         ++scan.candidates;
         const Guid parent=guid_at(rec,0x14);
@@ -1955,7 +1957,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.3.6 initialized (vehicle carry revision)");
+    log("[CarryAll] ASI v0.3.7 initialized (any back bag revision)");
     return VISE_OK;
 }
 

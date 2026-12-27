@@ -26,7 +26,8 @@ static void add(uint32_t id,uint32_t parent,uint32_t hash,uint32_t slot){
 }
 static void drop(){children[4].clear();write32(records[4],0x38,0);}
 static void pickup(){children[4]={5};write32(records[4],0x38,1);}
-static void child_changes(){write32(records[5],0x10,0xABCDEF12);}
+// Incomplete record: any nonzero item hash is a valid bag type.
+static void child_changes(){write32(records[5],0x10,0);}
 static void child_returns(){write32(records[5],0x10,CANDIDATE_HASH);}
 static int resolve(void*,vise_str_view_t v,uint64_t* out){
     std::string n(v.data,v.size);
@@ -263,10 +264,27 @@ int main(){
     mock_inventory=0xc0000004;attempt_refused();mock_inventory=LUCIA_INVENTORY;
     drop();attempt_refused(); // neither protagonist has a bag
     pickup();
-    // Discovery does not widen eligibility. A new hash at the known bag
-    // slot, or an item with the known hash at another slot, is still rejected.
+    // Live v0.3.6 regression: bags from other sources use item hash 970D49AE.
+    // The verified owner, container and back slot decide, not the item hash.
+    for (uint32_t type:{0x970D49AEu,0xABCDEF12u}) {
+        write32(records[5],0x10,type);run_quick();
+        assert(same_guid(hidden.bag,guid_at(records[5],0)));
+        in_vehicle=true;check();assert(hidden.active&&!visible);
+        in_vehicle=false;check();assert(hidden.active&&!hidden.suspended&&!visible);
+        // The same bag type in hand only must still be refused.
+        assert(restore_visibility());
+        write32(records[5],0x24,HAND_BAG_SLOT);attempt_refused();
+        write32(records[5],0x24,BAG_SLOT);
+        // Under the other character's branch it must still be refused.
+        write32(records[4],0x14,9);attempt_refused();write32(records[4],0x14,2);
+        // A complete snapshot can prepare manual stow for it as well.
+        holstered=false;start_scan();
+        for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
+        assert(prepared.ready&&same_guid(prepared.bag,guid_at(records[5],0)));
+        prepared={};
+    }
+    // An incomplete record, or a bag outside the known slots, is rejected.
     child_changes();attempt_refused();
-    assert(read_text(local_log_path).find("hash=0xABCDEF12")!=std::string::npos);
     assert(read_text(local_log_path).find("bag validation: child changed")!=std::string::npos);
     child_returns();
     write32(records[5],0x24,0xDEADBEEF);attempt_refused();
@@ -417,5 +435,5 @@ int main(){
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards\n";
 }

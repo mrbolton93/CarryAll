@@ -87,9 +87,9 @@ Restart after making changes. If a binding conflicts with the game or another mo
 
 ## Compatibility and current limits
 
-- CarryAll currently requires one verified duffel worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. Two observed duffel record variants are recognized; stow is refused for an unrecognized back bag or ambiguous bag records.
+- CarryAll currently requires one verified duffel worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. Any bag type worn on the back is accepted; stow is refused if the bag records are incomplete or ambiguous.
 - Stow is virtual: it changes the weapon's visibility while preserving your original inventory item. It does not create an additional weapon slot or transfer a firearm to the bag's loot inventory. It does not disable the game's wanted system.
-- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 and v0.3.6, as both characters. Other runners have not been tested.
+- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 to v0.3.7. Other runners have not been tested.
 - Backpacks, additional loot capacity and partner weapon handoffs are planned rather than included in this release.
 - For offline, single-player use only. No multiplayer support is claimed.
 
@@ -120,13 +120,13 @@ Place the extracted SDK under `sdk/VISE-Offline-Luau-0.1.0-windows-x64/`, or pas
 .\build.ps1 -Generator "Visual Studio 17 2022"
 ```
 
-The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.3.6/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
+The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.3.7/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
 
 ```powershell
 Compress-Archive -LiteralPath @(
-    '.\releases\v0.3.6\CarryAll.asi',
+    '.\releases\v0.3.7\CarryAll.asi',
     '.\CarryAll.ini'
-) -DestinationPath '.\releases\CarryAll-v0.3.6-windows-x64.zip' -Force
+) -DestinationPath '.\releases\CarryAll-v0.3.7-windows-x64.zip' -Force
 ```
 
 Do not publish the package until it has passed a real Windows SDK build and in-game testing. The repository is source-only; prebuilt release archives are separate.
@@ -136,7 +136,8 @@ Do not publish the package until it has passed a real Windows SDK build and in-g
 - [Changelog](docs/CHANGELOG.md)
 - [Roadmap](docs/ROADMAP.md)
 - [VISE API reference and verification notes](docs/API_REFERENCE.md)
-- [Development and diagnostic guide](docs/DEVELOPMENT.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [Bag diagnostics and reporting a refused stow](docs/BAG_INVESTIGATION.md)
 
 Optional synthetic tests (Linux/WSL with a C++20 compiler):
 
@@ -155,6 +156,13 @@ This mod was created with AI assistance. Features tested in-game and code review
 **Model:** GPT-6.2 Sol
 **Thinking Level:** High
 **Use:** Native asset locator, coding assistance, regression test development, documentation
+
+### Transition to Claude as of v0.3.6
+
+**Model:** Opus 5.6
+**Thinking Level:** Medium
+**Uses:** Native asset investigation, regression test development, code assistance, documentation assistance
+
 ## License
 
 CarryAll's original software is licensed under the [MIT License](LICENSE).
