@@ -1,12 +1,11 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-27 | source milestone v0.3.6 | built on Windows and live-tested on Larp More Better, including vehicles**
+**Prepared 2026-12-27 | source milestone v0.3.7 | built on Windows and live-tested on Larp More Better**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
 local source, logs, and fresh observations take precedence when older notes
 describe pending tests that were later passed. Do not infer permission from
-access to a directory. The v0.3.5 update is a source package, not an installed
-Windows binary or a published GitHub release.
+access to a directory. The latest published release is still v0.3.3.
 
 ## 1. Project purpose and maintainer preferences
 
@@ -102,7 +101,7 @@ prefix through resolve_native_name; no newer slots needed.
 Build script uses CMake with Visual Studio x64, source project version and
 C++20; CMake can locate SDK via -DCARRYALL_SDK_DIR. Output is
 `build\Release\CarryAll.asi`, copied to
-`releases\v0.3.5\CarryAll.asi`. Release includes default/config copy if not
+`releases\v0.3.7\CarryAll.asi`. Release includes default/config copy if not
 already present. Do not overwrite active player config. Keep old releases.
 Build.ps1 does not auto-install into the game. For source-only repository tree
 use the separately acquired SDK or -SdkDir pointing to the SDK root.
@@ -110,7 +109,7 @@ use the separately acquired SDK or -SdkDir pointing to the SDK root.
 Optional host test (not a game test):
 ```powershell
 $sdk = "$PWD\sdk\VISE-Offline-Luau-0.1.0-windows-x64"
-$plugin = (Resolve-Path ".\releases\v0.3.5\CarryAll.asi").Path
+$plugin = (Resolve-Path ".\releases\v0.3.7\CarryAll.asi").Path
 & "$sdk\bin\vise-sdk-host.exe" "$plugin"
 Write-Host "Exit code: $LASTEXITCODE"
 ```
@@ -155,8 +154,9 @@ or issue closure.
 | 0.3.2 | Deliberate keyboard/controller toggle, independent input modes and retrieval Draw/Back, improved transition recovery; maintainer reported all tests passed. LT+DPadDown chosen over a wheel-interfering combination. |
 | 0.3.3 | Native animated sling/unsling request, 50ms vehicle persistence correction; exit better than entry; user later reported retrieval mode/ownership tests passed. Fixed MSVC max macro conflict. Shared root branch ownership patch fixed partner-only false positives and one bag each false refusal (two known hashes). |
 | 0.3.4 | First public issue LMB 0.9.1 refused stow; standalone rolling CarryAll.log, precise refusal reasons, portable full snapshots/report, read-only back anchor, comparison tools. Windows/live confirmed startup v0.3.4 ABI1.10 and complete scans. Actual two-bag refusal reproduced, not proven explanation of original reporter issue. |
-| 0.3.5 | Current source patch: unique back slot selection independent of secondary bag, identity-bound manual/quick stow, explicit placement swaps restore, expanded read-only diagnostic report. Synthetic regressions passed; Windows compilation, live tests and reporter reproduction pending. |
+| 0.3.5 | Unique back slot selection independent of secondary bag, identity-bound manual/quick stow, explicit placement swaps restore, expanded read-only diagnostic report. Live tests passed except vehicles; see 0.3.6. |
 | 0.3.6 | v0.3.5 live tests passed except vehicles: entry moves the worn bag to the hand slot, which cleared the stow. Keep the original bag's stow through confirmed vehicle transitions. Mock, Windows build and live tests passed for both characters. |
+| 0.3.7 | Live test reproduced refusal of an unlisted bag type (970D49AE). Removed the hash allowlist; owner, container and back slot decide. Mock, Windows build and live tests passed. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -235,12 +235,11 @@ Source has bounded functions and distinct state structures:
 - Visibility mutation is point 9 only after GUID match/unique probe. No native
   inventory writes, global wanted level/AI modification, or physical bag creation.
 
-v0.3.5 selection: exactly one known back-slot item (hash 0F8B3AA4 or 8C703474)
-under a positively identified controlled owner and expected container. Can
+v0.3.7 selection: exactly one back-slot item with any nonzero item hash, under a positively identified controlled owner and expected container. Can
 also have a distinct hand-slot record; enumerate no more than two; GUIDs
 nonzero/distinct, consistent parent, no duplicate/unknown slots. A hand-only
-record never qualifies, and an unknown hash in the hand slot is not accepted
-as a back candidate. Unknown back hash still fails initial eligibility.
+record never qualifies, whatever its hash. Bag types differ by source, so never
+reintroduce a hash allowlist.
 Per-tick revalidation chooses by slot, not enumeration order. A replacement
 bag does not automatically inherit stow. No new native signature or settings.
 The developer documentation should not claim true firearm storage.
@@ -256,7 +255,7 @@ The developer documentation should not claim true firearm storage.
 | Character bag container hash / slot | ADD53A2D / 5E21B84F |
 | Back-worn bag slot | 2A0DE6F6 |
 | Hand-carried bag slot | 42ED18B0 |
-| Observed loot bag item hashes | 0F8B3AA4, 8C703474 (both can occupy either carried slot) |
+| Observed loot bag item hashes | 0F8B3AA4, 8C703474 (both can occupy either carried slot), 970D49AE (back slot); not exhaustive |
 | Observed 2-slot vehicle storage hash | 37055C7C |
 | Observed 10-slot vehicle storage hash | C6986959 |
 | Observed vehicle container slot | 23C538BE |
@@ -355,8 +354,8 @@ atomic or proof of entire game inventory. Caps 8192 records / 32768 probes /
 Writes full snapshot-*.csv (including raw_hex), .bags.csv (broad discovery,
 ancestry, branch_hint and v0.3.5 placement_hint), .summary.txt (coverage),
 partial if cancelled. New report includes known storage hashes/slots and their
-descendants as hints, not proofs of physical storage. CSV candidate continues
-to mean supported back slot + hash, not confirmed controlled ownership.
+descendants as hints, not proofs of physical storage. CSV candidate is used
+to mean any record in the back slot (v0.3.7), not confirmed ownership.
 Snapshot folders not auto-rotated, archive/delete manually only with approval.
 Compare snapshots using matching root and inventory to avoid false conclusions.
 GUID recreation is not proof of item deletion. All data is private by default.
@@ -364,37 +363,21 @@ GUID recreation is not proof of item deletion. All data is private by default.
 First public issue LMB 0.9.1 repeated "Stow requested; inventory=C0000003 owner
 slot=D07C7F8D" and compound refusal. v0.3.4 requester reproduced exact
 "multiple bag children or containers; back/hand ownership unresolved" on
-Lucia with two bags; v0.3.5 targets this condition. Original report remains
-unverified, obtain new CarryAll.log with one/both bags and runner/ABI version
-if needed, don't assert fixed remotely. No broad runtime edits for compatibility.
+Lucia with two bags. That was a different message from the report. On v0.3.6 the
+maintainer reproduced a refusal with bags of unlisted hash 970D49AE, which in
+v0.3.3 gives exactly the reported message; v0.3.7 fixes it. This is the likely
+cause, not confirmed by the reporter.
 
-## 10. Immediate next work, requiring live confirmation
+## 10. Next work
 
-1. Apply update in dev tree, Windows build. Verify source hash/version and
-   actual SDK. User manually deploys only versioned ASI. Inspect init log.
-2. Regression in game: each protagonist, 0 bags, one back bag, two bags (both
-   acquisition orders), partner-only and both characters, handoff/drop secondary
-   while original hidden, back removal or slot swap while hidden, empty trunk
-   and 3 trunk-only bags, retrieve both modes, draw from wheel, vehicles
-   enter/exit with worn bag. Check controller conflict and both animations.
-   Verify no ambiguous/missing back can grant stow, same original ammo/mods.
-3. If issue reporter can test, supply v0.3.5 diagnostic build only after local
-   validation/approval. Ask for precise logs and confirm. Do not claim all
-   ports supported; source/staged repository may lag installed version.
-4. Clarify what caused Lucia's slot swap; verify new unknown bag variants with
-   snapshot evidence. No need to expand trunk whitelist for current stow.
-5. Only after user approval, plan later phase: separate bag types/appearance,
-   backpack model/gear integration, actual native loot/weapon storage with
-   verified legitimate game interaction, physical wearable exclusivity,
-   partner handoff/access. Do not jump to hooking/memory writes or invent
-   signatures. Maintain original weapon identity and reversible safety.
-
-The latest v0.3.5 synthetic tests passed strict C++20 compilation and regressions
-for existing input, animation, vehicle transition, ownership, log rotation,
-two-slot selection in either order, hand add/remove, swap, no-back/unknown
-and duplicate records, manual snapshot binding, and storage discovery.
-This is NOT Windows SDK compilation or live verification. Update these
-statements honestly once actual tests are performed.
+1. Publish a release newer than v0.3.3, after maintainer review of the ZIP and
+   notes. Then ask the issue 1 reporter to try it.
+2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
+   while stowed, trunk-only bags on v0.3.7, and other runners.
+3. The trigger for Lucia's earlier slot swap is still unknown.
+4. Later features are listed in ROADMAP.md and each needs separate approval. Do
+   not jump to hooking, memory writes or invented signatures. Keep the original
+   weapon identity and reversible behavior.
 
 ## 11. Handoff setup for Claude Code
 

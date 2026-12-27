@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$version = "0.3.6"
+$version = "0.3.7"
 
 if (-not $SdkDir) {
     $SdkDir = Join-Path $root 'sdk\VISE-Offline-Luau-0.1.0-windows-x64'

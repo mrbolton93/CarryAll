@@ -41,11 +41,8 @@ Thumbs.db
 /saves/
 /plugins/
 /logs/
-CarryAll.log
-CarryAll.log.1
-CarryAll.log.2
+*.log.[0-9]
 CarryAll-snapshots/
 .claude/settings.local.json
 CLAUDE.local.md
-
 /vm6-mod-demo/

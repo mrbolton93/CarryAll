@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(CarryAll VERSION 0.3.6 LANGUAGES CXX)
+project(CarryAll VERSION 0.3.7 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "CarryAll requires a Windows x64 compiler and the separately obtained VISE SDK. For Linux mock tests see tests/run-mock.sh.")
