@@ -157,6 +157,12 @@ This mod was created with AI assistance. Features tested in-game and code review
 **Thinking Level:** High
 **Use:** Native asset locator, coding assistance, regression test development, documentation
 
+### Transition to Claude as of v0.3.6
+
+**Model:** Opus 5.6
+**Thinking Level:** Medium
+**Uses:** Native asset investigation, regression test development, code assistance, documentation assistance
+
 ## License
 
 CarryAll's original software is licensed under the [MIT License](LICENSE).
