@@ -93,3 +93,60 @@
 
 ## v0.1.0
 - Luau proof of concept loaded; ASI became the development path.
+
+<!-- CarryAll v0.3.4 -->
+## v0.3.4 — diagnostic build
+
+- Added timestamped CarryAll.log beside the ASI/INI, rotating at 512 KiB with
+  two backups. Host logging remains active; failure to write the local log
+  does not stop gameplay.
+- Report exact stow refusal checks and observed container/child records.
+  The v0.3.3 single-owned-bag eligibility rules remain unchanged.
+- Portable, on-demand snapshots now save beside the plugin in
+  CarryAll-snapshots; added bag-specific research CSV with structural ancestry,
+  broad discovery signals and branch hints. Snapshot traversal still has its
+  existing record/probe limits. Incomplete ancestry is marked limited.
+- Read-only snapshot fallback uses already observed weapon back point 9 when
+  the current weapon GUID is unavailable; no manual stow preparation in that case.
+- Added Compare-Bags.ps1 for hash/slot ancestry counts and raw-byte changes
+  on surviving bag-related records and ancestors. Compare-Snapshots excludes
+  research companion CSVs and accepts -Folder.
+- Strict C++20 mock regression suite passed. Windows SDK build, reporter
+  reproduction and live hand/back/trunk investigation are pending.
+
+<!-- CarryAll v0.3.5 -->
+## v0.3.5 — back/hand detection revision
+
+- Select one verified back-slot (2A0DE6F6) bag under controlled owner; allow
+  separate hand slot (42ED18B0), independently of enumeration order. Known
+  back-bag hash allowlist retained. Duplicate GUID/slot, inconsistent parent,
+  unexpected placement and >2 records fail closed.
+- Revalidate the original back bag in quick, manual, draw and ongoing stow.
+  A confirmed move to hand or a different back GUID cancels; secondary bag
+  changes alone do not. Existing bounded vehicle recovery/controls retained.
+- Bag report adds known hand-slot, observed storage container/descendant and
+  placement hints; reports remain read-only and eligibility is separate.
+- Added regression coverage and complete maintainer/Claude Code handoff.
+- Strict C++20 synthetic tests passed. Windows SDK build and live verification
+  pending; original GitHub reporter result not yet known.
+
+<!-- CarryAll v0.3.6 -->
+## v0.3.6 — vehicle entry fix
+
+- v0.3.5 live tests on Larp More Better passed for no bag, one back bag, two
+  bags, dropping the hand bag, dropping the back bag and partner-only bags.
+  Hand-only refusal could not be tested reliably: the character moves the bag
+  to the back within seconds.
+- Fixed a v0.3.5 regression: the weapon reappeared on entering a vehicle and
+  stayed visible after exit. Live logs show the worn bag leaving the back slot
+  for the hand slot about 0.5 s after the entering predicate. v0.3.5 treated
+  that as removing the bag and cleared the stow.
+- During a confirmed vehicle transition, keep the stow while the same original
+  bag GUID is in the hand slot and no bag is in the back slot. After exit, wait
+  up to VehicleResumeTimeoutMs for it to return to the back. On foot, moving
+  the bag to the hand still ends the stow.
+- The Bag state log line now includes the hand bag GUID.
+- Mock regression reproduced the failure before the fix and passes after it.
+- Built on Windows and live-tested on Larp More Better as both characters: one
+  bag and two bags through entry, driving and exit, retrieval with the same
+  ammo and attachments (including a suppressor), and dropping the bag on foot.

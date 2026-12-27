@@ -3,12 +3,14 @@ param(
     [string]$Before,
     [string]$After,
     [string]$CandidateHash = "0F8B3AA4",
-    [int]$DisplayLimit = 25
+    [int]$DisplayLimit = 25,
+    [string]$Folder = ""
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$folder = Join-Path $root "snapshots"
+if (-not $Folder) { $Folder = Join-Path $root "snapshots" }
+$folder = $Folder
 $CandidateHash = $CandidateHash.ToUpperInvariant() -replace '^0X', ''
 
 if ($CandidateHash -notmatch '^[0-9A-F]{8}$') {
@@ -22,7 +24,7 @@ function Resolve-Snapshot([string]$Path) {
     }
     $item = Get-Item -LiteralPath $Path
     if ($item.Name -notmatch '^snapshot-.*\.csv$' -or
-        $item.Name -match '\.partial\.csv$') {
+        $item.Name -match '\.(partial|bags)\.csv$') {
         throw "Expected a finished snapshot CSV: $Path"
     }
     return $item
@@ -97,7 +99,7 @@ function Show-Candidate($Rows, [string]$Label) {
 
 if (-not $Before -and -not $After) {
     $files = @(Get-ChildItem -LiteralPath $folder -File -Filter 'snapshot-*.csv' |
-        Where-Object { $_.Name -notmatch '\.partial\.csv$' } |
+        Where-Object { $_.Name -notmatch '\.(partial|bags)\.csv$' } |
         Sort-Object LastWriteTimeUtc,Name)
     if ($files.Count -eq 0) { throw "No finished snapshots found in $folder" }
     $After = $files[-1].FullName
@@ -168,7 +170,7 @@ Write-Host "Not observed after: $(@($changes | Where-Object change -eq 'Not obse
 Write-Host "Changed structural fields: $(@($changes | Where-Object change -eq 'Changed').Count)"
 Write-Host "Raw-byte-only differences are deliberately excluded from this structural diff."
 if ($changes.Count -gt 0) {
-    $output = Join-Path $folder ("comparison-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + ".csv")
+    $output = Join-Path $aFile.DirectoryName ("comparison-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + ".csv")
     $changes | Export-Csv -LiteralPath $output -Encoding UTF8
     $changes | Select-Object -First $DisplayLimit change,hash,fields,guid |
         Format-Table -AutoSize | Out-Host

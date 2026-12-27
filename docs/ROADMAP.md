@@ -24,3 +24,38 @@
 11. [ ] Partner handoff and item access; persistence; polish.
 
 Prefer existing bag interactions/animations. Do not modify the native gear wheel simply to increase active weapon slots. Avoid unverified memory offsets, native signatures or invasive hooks.
+
+<!-- CarryAll v0.3.4 -->
+## v0.3.4 investigation milestone
+
+- [x] Local rolling log, granular refusal diagnostics, portable snapshots,
+      broad bag discovery and separate comparison tools (mock tested).
+- [ ] Reproduce reported LMB 0.9.1 refusal with v0.3.4.
+- [ ] Observe one worn bag, one held bag, two bags, handoff and trunk
+      accumulation/retrieval across both controlled characters and loot types.
+- [ ] Determine physical placement and ownership from verified game data;
+      distinguish bag class or content-dependent hash from instance GUID.
+- [ ] Design and approve dynamic bag detection based on live results, then
+      validate no-bag, partner, trunk, multiple bags and vehicle transitions.
+
+<!-- CarryAll v0.3.5 -->
+## v0.3.5 milestone
+
+- [x] Observe back/hand slots on both characters, LIFO handoff, slot swaps,
+      trunk moves with preserved GUIDs, three independent bags in storage.
+- [x] Dynamic back-slot selection with two carried records, identity-bound
+      stow/manual preparation, conservative validation and discovery report.
+- [x] Mock regressions and handoff documentation.
+- [ ] Real Windows build and user tests across both characters, two carried
+      bags, transfer/removal, swaps, trunk-only and vehicle transitions.
+- [ ] Re-test original public LMB report; publish only with owner approval.
+- [ ] Separately approve future native storage, backpack, loot capacity,
+      wearable exclusivity and partner access features.
+
+<!-- CarryAll v0.3.6 -->
+## v0.3.6 milestone
+
+- [x] v0.3.5 live tests: no bag, one and two bags, drop hand/back, partner-only.
+- [x] Vehicle entry regression identified from live logs; mock regression added.
+- [x] Live test: enter, drive and exit with one bag and with two bags, then
+      retrieve and confirm the same ammo and attachments.
