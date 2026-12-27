@@ -63,3 +63,23 @@ The user confirmed v0.3.3 exit no longer exposes the weapon, but entry still doe
 ## v0.3.3 ownership revision validation
 
 Mock inventory now models one shared root with two distinct character branches and the observed slot/inventory mapping. Tests assert neither/partner-only bag rejection before holster, acceptance of one owned bag even if the other branch has one or more bags, both variants, explicit owner mismatch and missing owner reads during vehicles, handoff while stowed, unsupported inventory, ambiguity in own container, manual path refusal for the partner and complete snapshot preparation for the controlled character only. Strict C++20 regression suite passed. The Windows max-macro conflict is fixed by the parenthesized standard-library function spelling; actual SDK build still needs verification. Live test both protagonists, the two observed bag variants, drop/trunk/handoff, then entry/draw. The full diagnostic CSV remains structurally compatible; its candidate field now recognizes both known hashes in the known bag slot.
+
+<!-- CarryAll v0.3.4 -->
+## v0.3.4 diagnostics
+
+See BAG_INVESTIGATION.md for player support and controlled test scenarios.
+Build as before. Diagnostics follow the ASI/INI location at runtime rather
+than an absolute build-machine path. Keep CarryAll.log*, CarryAll-snapshots,
+and their comparisons out of Git. Strict C++20 synthetic tests passed; the
+Windows compiler, PowerShell scripts and live runner still need verification.
+
+<!-- CarryAll v0.3.5 -->
+## v0.3.5 development handoff
+
+Root CLAUDE.md/AGENTS.md and docs/HANDOFF.md define restrictions and historical
+context. Windows build and user deployment remain manual. Mock suite now tests
+both character inventories, both list orders, two carried bags, unknown back
+type, malformed/duplicate/unknown slot, hand add/remove, confirmed slot swap,
+hand-only refusal, trunk hints, no-back manual refusal, duplicate containers,
+exact GUID preparation, and old input/visibility/vehicle/log logic. Strict
+C++20 compilation and tests passed; not proof of live native behavior.

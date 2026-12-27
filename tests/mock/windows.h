@@ -45,4 +45,4 @@ inline int FreeLibrary(HMODULE){return 1;}
 inline bool mock_keys[256]{};
 inline short GetAsyncKeyState(int key){return key>=0&&key<256&&mock_keys[key]?static_cast<short>(0x8000):0;}
 struct SYSTEMTIME {unsigned short wYear{},wMonth{},wDayOfWeek{},wDay{},wHour{},wMinute{},wSecond{},wMilliseconds{};};
-inline void GetLocalTime(SYSTEMTIME*){}
+inline void GetLocalTime(SYSTEMTIME* out){*out={2026,12,0,27,13,14,15,123};}

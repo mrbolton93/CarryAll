@@ -85,6 +85,34 @@ static void run_quick(){
     }
     assert(quick.phase==QuickPhase::Idle&&hidden.active&&!visible);
 }
+static std::string read_text(const fs::path& path) {
+    std::ifstream in(path,std::ios::binary);
+    assert(in);
+    return {std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
+}
+static void rolling_log_tests() {
+    assert(fs::exists(local_log_path));
+    assert(read_text(local_log_path).find("2026-12-27 13:14:15.123 [INFO] [CarryAll] Session start")!=std::string::npos);
+    for (unsigned i=0;i<3;++i) {
+        fs::resize_file(local_log_path,LOG_LIMIT);
+        const auto msg="[CarryAll] Rotation test "+std::to_string(i);
+        log(msg.c_str());
+        assert(fs::file_size(local_log_path)<LOG_LIMIT);
+        assert(fs::file_size(log_backup(1))==LOG_LIMIT);
+        assert(read_text(local_log_path).find(msg)!=std::string::npos);
+    }
+    assert(fs::file_size(log_backup(2))==LOG_LIMIT);
+    assert(read_text(log_backup(1)).find("Rotation test 1")!=std::string::npos);
+    assert(read_text(log_backup(2)).find("Rotation test 0")!=std::string::npos);
+    assert(!fs::exists(fs::path("CarryAll.log.3")));
+    // Failure does not alter state or suppress the host logger.
+    const auto saved=local_log_path;
+    local_log_path=fs::path("blocked-log");
+    fs::create_directory(local_log_path);
+    log("[CarryAll] Failure test");
+    assert(local_log_warned);
+    local_log_path=saved;
+}
 static void gesture_tests(){
     const auto t=Clock::now();InputTiming timing;
     auto ms=[&](int n){return t+std::chrono::milliseconds(n);};
@@ -115,6 +143,7 @@ int main(){
     host.log=logger;host.register_tick=reg;host.unregister_tick=unreg;host.invoke_native=invoke_native;host.resolve_native_name=resolve;
     vise_plugin_info_v1 info{};assert(vise_plugin_init(&host,&info)==VISE_OK);
     assert(fs::exists(config_path()));
+    rolling_log_tests();
     assert(settings.stow_animation==1&&settings.retrieve_animation==1&&settings.controller.primary==PadLT&&settings.controller.secondary==XINPUT_GAMEPAD_DPAD_DOWN);
     gesture_tests();
     {
@@ -212,9 +241,9 @@ int main(){
     run_quick();assert(same_guid(hidden.parent,guid_at(records[6],0)));assert(restore_visibility());
     pickup();run_quick();assert(same_guid(hidden.parent,guid_at(records[6],0)));assert(restore_visibility());
     // Manual path must not bypass the owner or choose the other character.
-    holstered=true;prepared={mock_inventory,guid_at(records[3],0),guid_at(records[4],0),true};
+    holstered=true;prepared={mock_inventory,guid_at(records[3],0),guid_at(records[4],0),true,guid_at(records[5],0)};
     hide_prepared_weapon();assert(!hidden.active&&visible);
-    prepared={mock_inventory,guid_at(records[3],0),guid_at(records[6],0),true};
+    prepared={mock_inventory,guid_at(records[3],0),guid_at(records[6],0),true,guid_at(records[610],0)};
     hide_prepared_weapon();assert(hidden.active&&!visible);assert(restore_visibility());
     // A formerly verified, cached parent transferred under the other branch
     // must restore immediately, including on a confirmed vehicle transition.
@@ -226,23 +255,134 @@ int main(){
     assert(hidden.active&&hidden.suspended&&visible&&!hidden.override_applied);
     records[9]=owner_record;check();assert(!visible);in_vehicle=false;check();assert(!hidden.suspended);
     assert(restore_visibility());
-    // Multiple bags in the controlled container remain ambiguous, while
-    // extra bags in the partner's branch never block the current one.
+    // Duplicate back slots stay ambiguous. Extra bags in the partner branch
+    // never block a valid current back bag.
     add(611,6,CANDIDATE_HASH,BAG_SLOT);attempt_refused();
     mock_inventory=LUCIA_INVENTORY;run_quick();assert(restore_visibility());
     children[6].clear();write32(records[6],0x38,0);mock_inventory=JASON_INVENTORY;attempt_refused();
     mock_inventory=0xc0000004;attempt_refused();mock_inventory=LUCIA_INVENTORY;
     drop();attempt_refused(); // neither protagonist has a bag
     pickup();
+    // Discovery does not widen eligibility. A new hash at the known bag
+    // slot, or an item with the known hash at another slot, is still rejected.
+    child_changes();attempt_refused();
+    assert(read_text(local_log_path).find("hash=0xABCDEF12")!=std::string::npos);
+    assert(read_text(local_log_path).find("bag validation: child changed")!=std::string::npos);
+    child_returns();
+    write32(records[5],0x24,0xDEADBEEF);attempt_refused();
+    write32(records[5],0x24,BAG_SLOT);
+    start_quick();holstered=true;
+    for(int i=0;i<100&&quick.phase!=QuickPhase::Idle;++i)advance_quick();
+    assert(!hidden.active&&visible&&read_text(local_log_path).find("held weapon GUID unavailable")!=std::string::npos);
+    // Actual observed hand slot: both protagonists may have two bags.
+    // Both list orders must select by slot, not the first record.
+    add(620,4,SECOND_BAG_HASH,HAND_BAG_SLOT);
+    children[4]={620,5};run_quick();
+    assert(same_guid(hidden.bag,guid_at(records[5],0)));
+    // Adding/removing the secondary item (including during entry/exit)
+    // must not release the original back bag's stow.
+    pickup();r=restore_calls;check();assert(hidden.active&&!visible&&restore_calls==r);
+    children[4]={5,620};write32(records[4],0x38,2);
+    entering=true;check();assert(hidden.active&&!visible&&restore_calls==r);
+    entering=false;in_vehicle=true;pickup();check();
+    assert(hidden.active&&!visible&&restore_calls==r);
+    in_vehicle=false;check();assert(hidden.active&&!visible);
+    // A replacement back bag must not inherit an existing stow, even if the
+    // original GUID is still present in the hand slot during vehicle entry.
+    children[4]={5,620};write32(records[4],0x38,2);
+    write32(records[5],0x24,HAND_BAG_SLOT);write32(records[620],0x24,BAG_SLOT);
+    entering=true;check();assert(!hidden.active&&visible);
+    entering=false;
+    // Now explicit new stow binds to the new back bag regardless of order.
+    run_quick();assert(same_guid(hidden.bag,guid_at(records[620],0)));
+    children[4]={5};write32(records[4],0x38,1);check();
+    assert(!hidden.active&&visible); // hand-only: restore, never resume
+    attempt_refused();
+    // Restoring the back slot (same original) requires a fresh deliberate input.
+    write32(records[5],0x24,BAG_SLOT);write32(records[620],0x24,HAND_BAG_SLOT);
+    pickup();check();assert(!hidden.active&&visible);
+    // Known bag elsewhere, and a valid hand-only bag, must not qualify.
+    children[4]={620};write32(records[4],0x38,1);attempt_refused();pickup();
+    // Two independent known slots but same identity is inconsistent.
+    children[4]={5,5};write32(records[4],0x38,2);attempt_refused();pickup();
+    children[4]={5,620};write32(records[4],0x38,2);
+    write32(records[620],0x14,6);attempt_refused();write32(records[620],0x14,4);
+    // More than two, duplicate hand slots, unknown second slot and failed
+    // child reads all fail closed before holster.
+    add(621,4,CANDIDATE_HASH,HAND_BAG_SLOT);attempt_refused();
+    children[4]={620,621};write32(records[4],0x38,2);attempt_refused();
+    children[4]={5,620};write32(records[620],0x24,0xF0000000);attempt_refused();
+    write32(records[620],0x24,HAND_BAG_SLOT);
+    children[4]={5};write32(records[4],0x38,2);attempt_refused();pickup();
+    // Manual preparation binds an exact back instance, not just the parent.
+    holstered=true;
+    prepared={mock_inventory,guid_at(records[3],0),guid_at(records[4],0),true,guid_at(records[5],0)};
+    children[4]={5,620};write32(records[4],0x38,2);
+    write32(records[5],0x24,HAND_BAG_SLOT);write32(records[620],0x24,BAG_SLOT);
+    hide_prepared_weapon();assert(!hidden.active&&visible);
+    write32(records[5],0x24,BAG_SLOT);write32(records[620],0x24,HAND_BAG_SLOT);
+    pickup();
+    // Jason two bags with both Lucia bags present: ownership and slot checks.
+    children[4]={620,5};write32(records[4],0x38,2);
+    children[6]={610};write32(records[6],0x38,1);
+    add(622,6,CANDIDATE_HASH,HAND_BAG_SLOT);
+    mock_inventory=JASON_INVENTORY;run_quick();
+    assert(same_guid(hidden.bag,guid_at(records[610],0)));
+    toggle_stow();advance_draw();assert(!hidden.active&&visible);
+    mock_inventory=LUCIA_INVENTORY;
+    // Confirm hand can be unknown hash without becoming a back candidate;
+    // a known back is still independently verified.
+    write32(records[620],0x10,0x12345678);run_quick();assert(restore_visibility());
+    write32(records[620],0x10,SECOND_BAG_HASH);
+    // Storage slots are report hints only, independent of a character bag.
+    add(623,7,STORAGE_CONTAINER_LARGE,BAG_STORAGE_SLOT);
+    add(624,623,CANDIDATE_HASH,0x4161789E);
+    add(625,624,0x65432100,0xE2F17C38);
+    // Unknown-hash and unknown-slot descendants, plus known bags elsewhere.
+    add(612,7,BAG_PARENT_HASH,0x12345678);
+    add(613,612,0xABCDEF55,BAG_SLOT);
+    add(614,612,0xABCDEF66,0x87654321);
+    add(615,7,CANDIDATE_HASH,0x11111111);
     // Confirm the full diagnostic traversal keeps both records but only
     // prepares the current character's manual fallback candidate.
     children[6]={610};write32(records[6],0x38,1);holstered=false;
     start_scan();for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
-    assert(scan.phase==Phase::Idle&&prepared.ready&&same_guid(prepared.bag_parent,guid_at(records[4],0)));
+    assert(scan.phase==Phase::Idle&&prepared.ready&&same_guid(prepared.bag_parent,guid_at(records[4],0))&&same_guid(prepared.bag,guid_at(records[5],0)));
+    std::string reports;
+    for (const auto& file:fs::directory_iterator(snapshot_directory()))
+        if (file.path().filename().string().ends_with(".bags.csv")) reports+=read_text(file.path());
+    assert(reports.find("ABCDEF55,2A0DE6F6,0,0,known_bag_slot|container_descendant,controlled_branch")!=std::string::npos);
+    assert(reports.find("ABCDEF66,87654321,0,0,container_descendant,controlled_branch")!=std::string::npos);
+    assert(reports.find("0F8B3AA4,11111111,0,0,known_bag_hash,controlled_branch")!=std::string::npos);
+    assert(reports.find("other_character_branch")!=std::string::npos);
+    assert(reports.find("known_hand_slot")!=std::string::npos);
+    assert(reports.find(",back_slot")!=std::string::npos);
+    assert(reports.find(",hand_slot")!=std::string::npos);
+    assert(reports.find("observed_storage_container")!=std::string::npos);
+    assert(reports.find("observed_storage_child")!=std::string::npos);
+    assert(reports.find("65432100,E2F17C38")!=std::string::npos);
+    // Complete snapshot with no carried back bag (but known storage and
+    // partner bags) must not prepare manual stow.
+    drop();holstered=false;
+    start_scan();for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
+    assert(!prepared.ready);pickup();
+    // Duplicate owned containers are ambiguous even if one is empty.
+    add(626,2,BAG_PARENT_HASH,BAG_PARENT_SLOT);
+    attempt_refused();
+    start_scan();for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
+    assert(!prepared.ready);
+    children[2].pop_back();write32(records[2],0x38,static_cast<uint32_t>(children[2].size()));
+    // Diagnostic fallback can inspect with the weapon slung, but cannot
+    // prepare a new manual stow.
+    holstered=true;
+    start_scan();for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
+    assert(scan.phase==Phase::Idle&&!prepared.ready);
+    assert(read_text(local_log_path).find("Bag report:")!=std::string::npos);
+    holstered=false;
     // Controller reconnect requires release; holding the chord does not toggle.
     pad_connected=false;on_tick(nullptr,0);assert(pad_index==-1);
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, hand removal, slot swap, storage and manual identity guards\n";
 }

@@ -92,3 +92,37 @@ Do not infer additional semantics from unverified offsets.
 The user controlled Jason (inventory `C0000003`) for three snapshots, with one carried bag, the same bag handed off to Lucia, then one bag per character. The shared inventory root is hash `48C58E62`, slot `A1212100`; both observed depth-1 character branches use hash `4F31C2D3`. Jason's branch slot `D07C7F8D` changed from one to zero to one occupied bag; Lucia's slot `DEA71BFA` changed from zero to one to one. Earlier inventory `C0000002` carried-bag/drop/pickup snapshots also track the Lucia-side parent. This establishes the mapping used by the patch; validate the reverse direction while controlling Lucia. The bag container is `ADD53A2D`, slot `5E21B84F`. Two observed bag hashes `0F8B3AA4` and `8C703474` share child slot `2A0DE6F6` in the final both-bags snapshot. The latter is accepted only in the verified carried-bag context, not merely wherever that hash appears. A handoff reissued the bag GUID. No per-session GUIDs are embedded.
 
 Quick stow ascends the weapon's ancestry to the matched zero-parent root, reads its direct children, follows only the matching character branch and requires exactly one occupied, single-child bag container. `bag_status` checks the exact live container, owning branch, root, item hash, slot and GUID; this applies to manual stow, initial holster, draw and maintenance. A known wrong owner cancels stow immediately; unverifiable owner data cannot sustain an override, and normal bounded vehicle recovery can resume only with the original verified bag. Full diagnostic snapshots still traverse both branches, mark both recognized bag variants at the known slot, and prepare manual stow only for a verified owned bag. Multiple bags in one controlled container remain unsupported until the back versus hand record is identified.
+
+<!-- CarryAll v0.3.4 -->
+## v0.3.4 diagnostic coverage
+
+Existing ABI 1.1 prefix, native signatures and all write paths are unchanged.
+The portable log mirrors CarryAll's host messages without native calls. The
+bag report is produced from the same bounded read-only snapshot records; its
+discovery signals are not gameplay eligibility. For hand-carried states with
+no current weapon GUID, the snapshot may query the already observed attach
+point 9 using GET_PED_WEAPON_GUID_AT_ATTACH_POINT and use that GUID as a
+read-only root anchor. Manual fallback is deliberately disabled for scans
+using this anchor. See BAG_INVESTIGATION.md for tests and hypotheses.
+
+<!-- CarryAll v0.3.5 -->
+## v0.3.5 — verified placement, dynamic carried-bag search
+
+Both protagonists use back slot 2A0DE6F6 and hand slot 42ED18B0 beneath
+ADD53A2D:5E21B84F. Live sequential handoff snapshots confirm fill-back-first,
+hand-first transfer and GUID regeneration. Slot assignments also swapped on
+Lucia without changing GUIDs. Two trunk types observed: hash 37055C7C
+(two-slot vehicle reported by user) and C6986959 (ten-slot vehicle), both at
+23C538BE. Stored children used 334BDC73, 0082F6E2 and 4161789E; three independent
+bags persisted in ten-slot vehicle. Slot 23C538BE is not globally exclusive;
+storage hints do not grant eligibility. Capacity is not derived from a
+verified offset. Bag hash 0F8B3AA4 appeared on two bags with different contents.
+All observed trunk moves preserved individual GUIDs.
+
+The bag selector enumerates at most two carried records after verifying
+container, owner branch and root. Back slot must have a known bag hash;
+secondary hand slot is not an eligibility source. Manual preparation binds the
+verified back GUID. A confirmed back-to-hand slot move cancels, as does a
+different selected back GUID. Existing vehicle transient back-hash grace is
+only for the original already-applied override. No new game native signatures
+or inventory writes. See HANDOFF.md for complete current findings.

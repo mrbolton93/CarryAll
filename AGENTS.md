@@ -1,9 +1,10 @@
-# CarryAll development guidelines
+# CarryAll agent instructions
 
-- Preserve working gameplay behavior, original weapon identity, and VISE ABI 1.1 compatibility.
-- Obtain approval before changing established architecture or expanding the agreed scope. Prefer small, targeted patches.
-- Do not edit the game, launcher or SDK. Build versioned ASIs locally; user deploys manually.
-- Keep native calls on the registered gameplay callback; validate signatures, handle identity, return status and effects. Do not assume mock behavior proves live behavior.
-- Keep test doubles confined to tests/mock. Update the default INI comments and README for approved configuration changes.
-- Keep SDK, game files, external references, personal logs, inventory snapshots, builds, backups and generated releases out of Git.
-- Update the changelog, roadmap and API verification notes with actual test outcomes.
+Read **CLAUDE.md** in this root and follow all its scope, permission, testing,
+and approval rules. Read **docs/HANDOFF.md** at the start of a new session.
+These rules apply equally to Codex, Claude Code, and any other coding agent.
+
+Only the two CarryAll mod directories are writable by default. The launcher,
+game, runtime and SDK are read-only for this project. No automatic deployment,
+external modification, GitHub publication, or destructive Git commands.
+Preserve existing features and user preferences; ask before expanding scope.

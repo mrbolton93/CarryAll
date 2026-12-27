@@ -1,4 +1,4 @@
-// CarryAll v0.3.3 - one-key virtual stow, with read-only inventory diagnostics.
+// CarryAll v0.3.5 - one-key virtual stow, with read-only inventory diagnostics.
 // VISE 1.1 ABI prefix; no native inventory mutations.
 #include <windows.h>
 #include <Xinput.h>
@@ -22,16 +22,14 @@
 #include <iterator>
 #include <string>
 #include <unordered_set>
+#include <unordered_map>
+#include <mutex>
 #include <utility>
-
-#ifndef CARRYALL_SNAPSHOT_DIR
-#define CARRYALL_SNAPSHOT_DIR R"(C:\Games\Mods\CarryAll\snapshots)"
-#endif
 
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.3.3";
+constexpr auto VERSION = "0.3.5";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -49,7 +47,13 @@ uint32_t character_branch_slot(uint32_t inventory) {
 bool bag_item_hash(uint32_t hash) {
     return hash==CANDIDATE_HASH || hash==SECOND_BAG_HASH;
 }
-constexpr uint32_t BAG_SLOT = 0x2A0DE6F6u;
+constexpr uint32_t BAG_SLOT = 0x2A0DE6F6u; // verified back slot
+constexpr uint32_t HAND_BAG_SLOT = 0x42ED18B0u;
+constexpr uint32_t BAG_STORAGE_SLOT = 0x23C538BEu;
+// Observed vehicle container variants: diagnostics only, never eligibility.
+constexpr uint32_t STORAGE_CONTAINER_SMALL = 0x37055C7Cu;
+constexpr uint32_t STORAGE_CONTAINER_LARGE = 0xC6986959u;
+constexpr uint32_t MAX_CARRIED_BAGS = 2;
 constexpr uint32_t BAG_PARENT_HASH = 0xADD53A2Du;
 constexpr uint32_t BAG_PARENT_SLOT = 0x5E21B84Fu;
 constexpr uint32_t MAX_RECORDS = 8192;
@@ -68,12 +72,75 @@ bool previous_restore = false, previous_manual = false;
 vise_str_view_t view(const char* text) {
     return {text, std::strlen(text)};
 }
+// Diagnostics are independent of gameplay. A failed log write must never
+// stop a stow, throw across the host ABI or flood VISE with warnings.
+fs::path config_path();
+fs::path local_log_path;
+std::mutex local_log_mutex;
+bool local_log_warned=false;
+constexpr uintmax_t LOG_LIMIT=512*1024;
+fs::path log_backup(unsigned index) {
+    auto path=local_log_path;
+    path+=index==1?L".1":L".2";
+    return path;
+}
+bool append_local_log(const char* message) {
+    if (local_log_path.empty()) return false;
+    SYSTEMTIME t{};
+    GetLocalTime(&t);
+    char stamp[64]{};
+    std::snprintf(stamp,sizeof(stamp),"%04u-%02u-%02u %02u:%02u:%02u.%03u [INFO] ",
+        unsigned(t.wYear),unsigned(t.wMonth),unsigned(t.wDay),unsigned(t.wHour),
+        unsigned(t.wMinute),unsigned(t.wSecond),unsigned(t.wMilliseconds));
+    std::string line=stamp;
+    line+=message;
+    line+='\n';
+    if (line.size()>LOG_LIMIT) return false;
+    std::error_code ec;
+    const bool exists=fs::exists(local_log_path,ec);
+    if (ec) return false;
+    if (exists) {
+        const auto size=fs::file_size(local_log_path,ec);
+        if (ec) return false;
+        if (size>LOG_LIMIT-line.size()) {
+            fs::remove(log_backup(2),ec);
+            if (ec) return false;
+            if (fs::exists(log_backup(1),ec)) {
+                if (ec) return false;
+                fs::rename(log_backup(1),log_backup(2),ec);
+                if (ec) return false;
+            } else if (ec) return false;
+            fs::rename(local_log_path,log_backup(1),ec);
+            if (ec) return false;
+        }
+    }
+    std::ofstream out(local_log_path,std::ios::binary|std::ios::app);
+    if (!out) return false;
+    out.write(line.data(),static_cast<std::streamsize>(line.size()));
+    out.close();
+    return !out.fail();
+}
 void log(const char* message) {
     if (api && api->log) api->log(api->ctx, VISE_LOG_INFO, view(message));
+    bool warn=false;
+    try {
+        std::lock_guard<std::mutex> guard(local_log_mutex);
+        if (!append_local_log(message) && !local_log_warned) {
+            local_log_warned=true; warn=true;
+        }
+    } catch (...) {
+        // Logging is strictly best effort.
+    }
+    if (warn && api && api->log)
+        api->log(api->ctx,VISE_LOG_INFO,view("[CarryAll] Local log unavailable; VISE logging remains active"));
+}
+fs::path snapshot_directory() {
+    const auto ini=config_path();
+    return ini.empty()?fs::path{}:ini.parent_path()/L"CarryAll-snapshots";
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.3 - edit the INI beside CarryAll.asi with the game closed.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.5 - edit the INI beside CarryAll.asi with the game closed.
 ; 0 = Disabled, 1 = Enabled (for Enabled and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
@@ -696,18 +763,24 @@ struct Pending {
     uint32_t depth{}, next{}, count{};
 };
 enum class Phase { Idle, Ascend, Enumerate };
+struct DiagnosticRow {
+    Record record{};
+    std::string parent;
+    uint32_t depth{};
+};
 struct Scan {
     Phase phase = Phase::Idle;
     uint32_t inventory{}, ascents{}, records{}, probes{}, failed{}, duplicates{},
              zero_guids{}, candidates{}, depth_caps{}, child_caps{};
-    bool limited = false;
+    bool limited = false, manual_allowed = false;
     Record root{};
-    Guid root_guid{}, anchor_weapon{}, bag_parent{};
-    uint32_t bag_matches{};
-    std::string root_stop, root_key, root_hash;
+    Guid root_guid{}, anchor_weapon{}, bag_parent{}, bag_guid{};
+    uint32_t bag_matches{}, owned_containers{}, owned_branches{};
+    std::string root_stop, root_key, root_hash, anchor_source;
     std::unordered_set<std::string> ancestors, seen;
     std::deque<Pending> queue;
-    fs::path partial, final, summary;
+    fs::path partial, final, summary, bag_report;
+    std::vector<DiagnosticRow> diagnostic_rows;
     std::ofstream csv;
 };
 Scan scan;
@@ -716,6 +789,7 @@ struct Prepared {
     uint32_t inventory{};
     Guid weapon{}, bag_parent{};
     bool ready{};
+    Guid bag{}; // bind manual and quick preparation to the selected back instance
 };
 Prepared prepared;
 struct Hidden {
@@ -736,10 +810,10 @@ bool same_guid(const Guid& a, const Guid& b) {
     return std::memcmp(a.bytes.data(), b.bytes.data(),16)==0;
 }
 
-// Bag records may be regenerated. Read the persistent parent and its one
-// child each time; never assume a cached instance GUID remains valid.
+// Bag records may be regenerated and back/hand slots can swap. Verify the
+// persistent owner/container and select its unique back-slot child each time.
 enum class BagStatus { Present, ParentReadFailed, ParentChanged, WrongOwner, OwnerUnverified, Empty,
-                       Ambiguous, ChildReadFailed, ChildChanged };
+                       Ambiguous, ChildReadFailed, ChildChanged, BackMissing, UnexpectedSlot, InvalidChild };
 // Ownership is checked even for cached parents, manual stow and vehicle resume.
 // The observed GUIDs are session-specific. Use structural hashes and the
 // current inventory ID, then positively verify the ancestry with read-only calls.
@@ -762,10 +836,27 @@ BagOwner bag_owner(uint32_t inventory,const Record& container) {
         u32(root.bytes.data()+0x24)==INVENTORY_ROOT_SLOT;
     return valid_root?BagOwner::Owned:BagOwner::Unverified;
 }
-BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag) {
+struct BagObservation {
+    Record container{};
+    std::array<Record,MAX_CARRIED_BAGS> children{};
+    uint32_t observed_count{};
+    bool container_read{};
+    Guid hand{};
+};
+std::string describe_record(const Record& rec) {
+    return "guid="+guid_text(guid_at(rec,0))+
+        " parent="+guid_text(guid_at(rec,0x14))+
+        " hash=0x"+hex32(u32(rec.bytes.data()+0x10))+
+        " slot=0x"+hex32(u32(rec.bytes.data()+0x24))+
+        " equipped="+std::to_string(rec.bytes[0x28])+
+        " children="+std::to_string(u32(rec.bytes.data()+0x38));
+}
+BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag,
+                     BagObservation* observation=nullptr) {
     bag={};
     Record container{},child{};
     if (!read_item(inventory,parent,container)) return BagStatus::ParentReadFailed;
+    if (observation) { observation->container=container; observation->container_read=true; }
     if (!same_guid(guid_at(container,0),parent) ||
         u32(container.bytes.data()+0x10)!=BAG_PARENT_HASH ||
         u32(container.bytes.data()+0x24)!=BAG_PARENT_SLOT) return BagStatus::ParentChanged;
@@ -774,13 +865,36 @@ BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag) {
     if (owner!=BagOwner::Owned) return BagStatus::OwnerUnverified;
     const auto count=u32(container.bytes.data()+0x38);
     if (!count) return BagStatus::Empty;
-    if (count!=1) return BagStatus::Ambiguous;
-    if (!read_child(inventory,parent,0,child)) return BagStatus::ChildReadFailed;
-    if (!bag_item_hash(u32(child.bytes.data()+0x10)) ||
-        u32(child.bytes.data()+0x24)!=BAG_SLOT ||
-        !same_guid(guid_at(child,0x14),parent)) return BagStatus::ChildChanged;
-    bag=guid_at(child,0);
-    return zero_guid(bag)?BagStatus::ChildChanged:BagStatus::Present;
+    if (count>MAX_CARRIED_BAGS) return BagStatus::Ambiguous;
+    Guid hand{}, seen_back{};
+    bool back_hash_known=false;
+    // No child ordering assumptions. Only a positively verified back slot
+    // enables stow; the hand record cannot select or replace that bag.
+    for (uint32_t i=0;i<count;++i) {
+        if (!read_child(inventory,parent,i,child)) return BagStatus::ChildReadFailed;
+        if (observation) observation->children[observation->observed_count++]=child;
+        const auto id=guid_at(child,0);
+        if (zero_guid(id) || !same_guid(guid_at(child,0x14),parent))
+            return BagStatus::InvalidChild;
+        if (same_guid(id,seen_back) || same_guid(id,hand)) return BagStatus::Ambiguous;
+        const auto slot=u32(child.bytes.data()+0x24);
+        if (slot==BAG_SLOT) {
+            if (!zero_guid(seen_back)) return BagStatus::Ambiguous;
+            seen_back=id;
+            back_hash_known=bag_item_hash(u32(child.bytes.data()+0x10));
+        } else if (slot==HAND_BAG_SLOT) {
+            if (!zero_guid(hand)) return BagStatus::Ambiguous;
+            hand=id;
+            if (observation) observation->hand=hand;
+        } else {
+            return BagStatus::UnexpectedSlot;
+        }
+    }
+    if (zero_guid(seen_back)) return BagStatus::BackMissing;
+    // Report the observed back identity even if its hash temporarily changed.
+    // Existing vehicle transition grace may retain only the original override.
+    bag=seen_back;
+    return back_hash_known?BagStatus::Present:BagStatus::ChildChanged;
 }
 bool carried_bag(uint32_t inventory,const Guid& parent,Guid& bag) {
     return bag_status(inventory,parent,bag)==BagStatus::Present;
@@ -795,7 +909,11 @@ const char* bag_status_text(BagStatus status) {
         case BagStatus::Empty:return "parent empty";
         case BagStatus::Ambiguous:return "ambiguous children";
         case BagStatus::ChildReadFailed:return "child read failed";
-        default:return "child changed";
+        case BagStatus::ChildChanged:return "child changed";
+        case BagStatus::BackMissing:return "back slot empty (hand bag only)";
+        case BagStatus::UnexpectedSlot:return "unexpected carried bag slot";
+        case BagStatus::InvalidChild:return "invalid child identity or parent";
+        default:return "unknown bag status";
     }
 }
 
@@ -892,6 +1010,7 @@ void hide_prepared_weapon() {
     if (!get_player_inventory(lo,hi,inventory) ||
         inventory!=prepared.inventory ||
         !carried_bag(inventory,prepared.bag_parent,bag) ||
+        !same_guid(bag,prepared.bag) ||
         !read_item(inventory,prepared.weapon,weapon) ||
         !same_guid(guid_at(weapon,0),prepared.weapon)) {
         log("[CarryAll] Bag or original weapon no longer verified; rescan"); return;
@@ -967,7 +1086,8 @@ void maintain_visibility() {
         restore_visibility();return;
     }
     Guid bag{},point{};
-    const auto status=bag_status(id,hidden.parent,bag);
+    BagObservation observed{};
+    const auto status=bag_status(id,hidden.parent,bag,&observed);
     const bool bag_ok=status==BagStatus::Present;
     const auto hands=hands_state(lo,hi,hidden.weapon);
     const auto vehicle=settings.resume_after_vehicle?vehicle_state(lo,hi):VehicleState::OnFoot;
@@ -989,7 +1109,12 @@ void maintain_visibility() {
         log("[CarryAll] Weapon drawn; clearing stow");
         restore_visibility();return;
     }
-    if (bag_ok && !same_guid(bag,hidden.bag)) {
+    if (status==BagStatus::BackMissing ||
+        (!zero_guid(observed.hand) && same_guid(observed.hand,hidden.bag))) {
+        log("[CarryAll] Original bag left back slot; clearing stow");
+        restore_visibility();return;
+    }
+    if (!zero_guid(bag) && !same_guid(bag,hidden.bag)) {
         log(("[CarryAll] Bag GUID changed: "+guid_text(hidden.bag)+" -> "+guid_text(bag)+
              "; clearing stow").c_str());
         restore_visibility();return;
@@ -1195,10 +1320,17 @@ void start_quick() {
     uint32_t id{};
     Guid target{};
     Record item{};
-    if (!get_player_inventory(lo,hi,id) || !get_weapon_guid(lo,hi,target) ||
-        !read_item(id,target,item) || !same_guid(guid_at(item,0),target) ||
-        !target_held(lo,hi,target)) {
-        log("[CarryAll] Equip the longarm in your hands first"); return;
+    if (!get_player_inventory(lo,hi,id)) {
+        log("[CarryAll] Stow refused: player inventory unavailable"); return;
+    }
+    if (!get_weapon_guid(lo,hi,target)) {
+        log("[CarryAll] Stow refused: held weapon GUID unavailable; equip the longarm in your hands first"); return;
+    }
+    if (!read_item(id,target,item) || !same_guid(guid_at(item,0),target)) {
+        log("[CarryAll] Stow refused: held weapon inventory record unavailable or inconsistent"); return;
+    }
+    if (!target_held(lo,hi,target)) {
+        log("[CarryAll] Stow refused: target not in hands or attachment probe unavailable"); return;
     }
     if (!character_branch_slot(id)) {
         log(("[CarryAll] Stow refused: unsupported character inventory 0x"+hex32(id)).c_str());return;
@@ -1230,17 +1362,29 @@ bool queue_shallow(const Record& record,uint32_t depth) {
     if (!quick.seen.insert(key).second) return true;
     const auto count=u32(record.bytes.data()+0x38);
     const auto hash=u32(record.bytes.data()+0x10), slot=u32(record.bytes.data()+0x24);
-    if (depth==0 && (hash!=INVENTORY_ROOT_HASH || slot!=INVENTORY_ROOT_SLOT)) return false;
+    if (depth==0 && (hash!=INVENTORY_ROOT_HASH || slot!=INVENTORY_ROOT_SLOT)) {
+        log(("[CarryAll] Unexpected root: "+describe_record(record)).c_str());
+        return false;
+    }
     if (depth==1) {
         if (hash!=CHARACTER_BRANCH_HASH || slot!=character_branch_slot(quick.inventory))
             return true; // never enumerate the other character's children
-        if (++quick.owner_branches!=1) return false;
+        log(("[CarryAll] Controlled branch: "+describe_record(record)).c_str());
+        if (++quick.owner_branches!=1) {
+            log("[CarryAll] Stow refused: duplicate controlled-character branches");
+            return false;
+        }
     }
     if (depth==2) {
+        if (hash==BAG_PARENT_HASH || slot==BAG_PARENT_SLOT)
+            log(("[CarryAll] Bag container observed: "+describe_record(record)).c_str());
         if (hash==BAG_PARENT_HASH && slot==BAG_PARENT_SLOT) {
-            if (!zero_guid(quick.parent) || count>1) return false; // unresolved back/hand ambiguity
+            if (!zero_guid(quick.parent) || count>MAX_CARRIED_BAGS) {
+                log("[CarryAll] Stow refused: duplicate bag container or more than two carried records");
+                return false;
+            }
             quick.parent=guid;
-            quick.matches=count; // either empty or exactly one on the controlled branch
+            quick.matches=count; // initial count only; live slot validation follows
         }
         return true;
     }
@@ -1250,12 +1394,36 @@ bool queue_shallow(const Record& record,uint32_t depth) {
 }
 void request_holster() {
     Guid current{}, bag{};
-    if (quick.owner_branches!=1 || quick.matches!=1 || !quick_same_player() ||
-        !get_weapon_guid(quick.lo,quick.hi,current) ||
-        !same_guid(current,quick.target) ||
-        !target_held(quick.lo,quick.hi,quick.target) ||
-        !carried_bag(quick.inventory,quick.parent,bag)) {
-        stop_quick("[CarryAll] Stow refused: requires one verified duffel on controlled character and unchanged held weapon");
+    // Same fail-closed checks as v0.3.3; report the exact first refusal.
+    if (quick.owner_branches!=1) {
+        stop_quick("[CarryAll] Stow refused: controlled-character branch not found"); return;
+    }
+    if (zero_guid(quick.parent)) {
+        stop_quick("[CarryAll] Stow refused: expected bag container not found"); return;
+    }
+    if (!quick.matches) {
+        stop_quick("[CarryAll] Stow refused: controlled-character bag container empty"); return;
+    }
+    if (!quick_same_player()) {
+        stop_quick("[CarryAll] Stow refused: player/inventory changed or unavailable"); return;
+    }
+    if (!get_weapon_guid(quick.lo,quick.hi,current)) {
+        stop_quick("[CarryAll] Stow refused: held weapon GUID unavailable"); return;
+    }
+    if (!same_guid(current,quick.target)) {
+        stop_quick("[CarryAll] Stow refused: held weapon GUID changed"); return;
+    }
+    if (!target_held(quick.lo,quick.hi,quick.target)) {
+        stop_quick("[CarryAll] Stow refused: target not in hands or attachment probe unavailable"); return;
+    }
+    BagObservation observed{};
+    const auto status=bag_status(quick.inventory,quick.parent,bag,&observed);
+    if (observed.container_read)
+        log(("[CarryAll] Verified-path container: "+describe_record(observed.container)).c_str());
+    for (uint32_t i=0;i<observed.observed_count;++i)
+        log(("[CarryAll] Bag child observed: "+describe_record(observed.children[i])).c_str());
+    if (status!=BagStatus::Present) {
+        stop_quick(("[CarryAll] Stow refused: bag validation: "+std::string(bag_status_text(status))).c_str());
         return;
     }
     uint64_t unarmed{};
@@ -1279,9 +1447,9 @@ void request_holster() {
     quick.next=now;
     quick.deadline=now+std::chrono::milliseconds(settings.holster_timeout_ms);
     log((std::string(settings.stow_animation==1?
-        "[CarryAll] Owned duffel verified; animated holster requested":
-        "[CarryAll] Owned duffel verified; instant holster requested")+
-        " parent="+guid_text(quick.parent)).c_str());
+        "[CarryAll] Owned back duffel verified; animated holster requested":
+        "[CarryAll] Owned back duffel verified; instant holster requested")+
+        " parent="+guid_text(quick.parent)+" back="+guid_text(quick.bag)).c_str());
 }
 void advance_quick() {
     if (quick.phase==QuickPhase::Idle) return;
@@ -1316,8 +1484,15 @@ void advance_quick() {
             const auto depth=front.depth+1;
             Record child{};
             --budget; ++quick.probes;
-            if (!read_child(quick.inventory,parent,index,child) ||
-                !same_guid(guid_at(child,0x14),parent) || !queue_shallow(child,depth)) {
+            if (!read_child(quick.inventory,parent,index,child)) {
+                stop_quick(("[CarryAll] Stow refused: quick child read failed parent="+guid_text(parent)+
+                    " index="+std::to_string(index)).c_str()); return;
+            }
+            if (!same_guid(guid_at(child,0x14),parent)) {
+                log(("[CarryAll] Quick child parent mismatch: "+describe_record(child)).c_str());
+                stop_quick("[CarryAll] Stow refused: inconsistent inventory ancestry"); return;
+            }
+            if (!queue_shallow(child,depth)) {
                 stop_quick("[CarryAll] Quick search incomplete or ambiguous; no change made"); return;
             }
         }
@@ -1356,12 +1531,90 @@ void advance_quick() {
         if (now-quick.stable_since<std::chrono::milliseconds(250)) return;
     }
 
-    prepared={quick.inventory,quick.target,quick.parent,true};
+    prepared={quick.inventory,quick.target,quick.parent,true,quick.bag};
     char msg[128]{};
     std::snprintf(msg,sizeof(msg),"[CarryAll] Quick search complete; child reads=%u",quick.probes);
     log(msg);
     quick={};
     hide_prepared_weapon();
+}
+
+// Discovery signals are deliberately broader than gameplay eligibility.
+// Use traversal ancestry, not a guessed bag location or an instance GUID.
+// Include children of suspected containers and their descendants, even when
+// their hashes and slots are unknown. This is a read-only research index.
+bool write_bag_report(const char* status, uint32_t& count) {
+    std::unordered_map<std::string,size_t> index;
+    for (size_t i=0;i<scan.diagnostic_rows.size();++i)
+        index.emplace(guid_text(guid_at(scan.diagnostic_rows[i].record,0)),i);
+    const auto is_container=[](const Record& r) {
+        return u32(r.bytes.data()+0x10)==BAG_PARENT_HASH ||
+               u32(r.bytes.data()+0x24)==BAG_PARENT_SLOT;
+    };
+    const auto is_observed_storage=[](const Record& r) {
+        const auto h=u32(r.bytes.data()+0x10);
+        return u32(r.bytes.data()+0x24)==BAG_STORAGE_SLOT &&
+            (h==STORAGE_CONTAINER_SMALL || h==STORAGE_CONTAINER_LARGE);
+    };
+    std::ofstream out(scan.bag_report,std::ios::out|std::ios::trunc);
+    if (!out) return false;
+    out<<"status,inventory,depth,guid,traversal_parent,record_parent,hash,slot,equipped,children,signals,branch_hint,ancestry,placement_hint\n";
+    for (const auto& row:scan.diagnostic_rows) {
+        const auto& r=row.record;
+        const auto hash=u32(r.bytes.data()+0x10),slot=u32(r.bytes.data()+0x24);
+        std::string signals;
+        auto add_signal=[&](const char* signal) {
+            if (!signals.empty()) signals+='|';
+            signals+=signal;
+        };
+        if (bag_item_hash(hash)) add_signal("known_bag_hash");
+        if (slot==BAG_SLOT) add_signal("known_bag_slot");
+        if (slot==HAND_BAG_SLOT) add_signal("known_hand_slot");
+        if (is_observed_storage(r)) add_signal("observed_storage_container");
+        if (hash==BAG_PARENT_HASH) add_signal("known_container_hash");
+        if (slot==BAG_PARENT_SLOT) add_signal("known_container_slot");
+        bool beneath_container=false, beneath_storage=false;
+        std::string ancestry,branch_hint="other_or_unresolved";
+        const DiagnosticRow* current=&row;
+        for (uint32_t level=0;current && level<=MAX_DEPTH;++level) {
+            const auto& rec=current->record;
+            const auto h=u32(rec.bytes.data()+0x10), sl=u32(rec.bytes.data()+0x24);
+            const std::string part=hex32(h)+":"+hex32(sl);
+            ancestry=ancestry.empty()?part:part+"/"+ancestry;
+            if (current!=&row && is_container(rec)) beneath_container=true;
+            if (current!=&row && is_observed_storage(rec)) beneath_storage=true;
+            if (current->depth==1 && h==CHARACTER_BRANCH_HASH) {
+                if (sl==character_branch_slot(scan.inventory) && sl!=0) branch_hint="controlled_branch";
+                else if (sl==LUCIA_BAG_BRANCH || sl==JASON_BAG_BRANCH) branch_hint="other_character_branch";
+            }
+            const auto it=index.find(current->parent);
+            if (it==index.end()) break;
+            current=&scan.diagnostic_rows[it->second];
+        }
+        if (beneath_container) add_signal("container_descendant");
+        if (beneath_storage) add_signal("observed_storage_descendant");
+        if (signals.empty()) continue;
+        std::string placement="unresolved";
+        const auto parent_it=index.find(row.parent);
+        if (parent_it!=index.end() &&
+            row.parent==guid_text(guid_at(r,0x14))) {
+            const auto& parent=scan.diagnostic_rows[parent_it->second].record;
+            if (row.depth==3 && branch_hint!="other_or_unresolved" &&
+                u32(parent.bytes.data()+0x10)==BAG_PARENT_HASH &&
+                u32(parent.bytes.data()+0x24)==BAG_PARENT_SLOT) {
+                if (slot==BAG_SLOT) placement="back_slot";
+                if (slot==HAND_BAG_SLOT) placement="hand_slot";
+            }
+            if (is_observed_storage(parent)) placement="observed_storage_child";
+        }
+        ++count;
+        out<<status<<','<<hex32(scan.inventory)<<','<<row.depth<<','<<guid_text(guid_at(r,0))<<','
+            <<row.parent<<','<<guid_text(guid_at(r,0x14))<<','<<hex32(hash)<<','<<hex32(slot)<<','
+            <<unsigned(r.bytes[0x28])<<','<<u32(r.bytes.data()+0x38)<<','
+            <<signals<<','<<branch_hint<<','<<ancestry<<','<<placement<<'\n';
+    }
+    out.close();
+    return !out.fail();
 }
 
 void finish_scan(const char* status) {
@@ -1378,17 +1631,31 @@ void finish_scan(const char* status) {
         if (ec) { publish = false; status = "file_error"; }
     } else if (!output_ok) status = "file_error";
 
+    uint32_t report_count=0;
+    bool report_ok=false;
+    if (publish) {
+        try { report_ok=write_bag_report(status,report_count); }
+        catch (...) { report_ok=false; }
+        if (!report_ok) {
+            fs::remove(scan.bag_report,ec);
+            log("[CarryAll] Bag report failed; full snapshot retained");
+        }
+    }
     std::ofstream meta(scan.summary, std::ios::out | std::ios::trunc);
     if (meta) {
         meta << "version=" << VERSION << "\nstatus=" << status
              << "\ninventory=" << hex32(scan.inventory)
              << "\nroot_guid=" << scan.root_key << "\nroot_hash=" << scan.root_hash
              << "\nroot_stop=" << scan.root_stop
+             << "\nanchor_source=" << scan.anchor_source
+             << "\nanchor_guid=" << guid_text(scan.anchor_weapon)
              << "\nrecords=" << scan.records << "\nchild_probes=" << scan.probes
              << "\nfailed_child_reads=" << scan.failed
              << "\nduplicate_guids=" << scan.duplicates
              << "\nzero_guids=" << scan.zero_guids
              << "\ncandidate_matches=" << scan.candidates
+             << "\nbag_report=" << (report_ok?scan.bag_report.filename().string():"unavailable")
+             << "\nbag_report_rows=" << (report_ok?report_count:0)
              << "\ndepth_caps=" << scan.depth_caps
              << "\nchild_count_caps=" << scan.child_caps
              << "\n";
@@ -1403,13 +1670,15 @@ void finish_scan(const char* status) {
         "[CarryAll] SNAPSHOT END status=%s records=%u probes=%u candidates=%u file=%s",
         status,scan.records,scan.probes,scan.candidates,filename.c_str());
     log(message);
+    if (report_ok) log(("[CarryAll] Bag report: "+scan.bag_report.filename().string()+
+        " rows="+std::to_string(report_count)).c_str());
     prepared={};
-    if (publish && std::strcmp(status,"complete")==0 && scan.root_stop=="zero_parent" &&
-        scan.bag_matches==1 && !zero_guid(scan.bag_parent)) {
-        prepared={scan.inventory,scan.anchor_weapon,scan.bag_parent,true};
-        log(("[CarryAll] One controlled-character duffel found; manual fallback: holster selected longarm, then "+settings.manual.label).c_str());
+    if (publish && scan.manual_allowed && std::strcmp(status,"complete")==0 && scan.root_stop=="zero_parent" &&
+        scan.bag_matches==1 && scan.owned_containers==1 && scan.owned_branches==1 && !zero_guid(scan.bag_parent)) {
+        prepared={scan.inventory,scan.anchor_weapon,scan.bag_parent,true,scan.bag_guid};
+        log(("[CarryAll] One controlled-character back duffel found; manual fallback: holster selected longarm, then "+settings.manual.label).c_str());
     } else if (publish) {
-        log("[CarryAll] Visibility test not prepared (requires one owned bag and complete root scan)");
+        log("[CarryAll] Visibility test not prepared (requires current weapon anchor, one verified owned back bag and complete root scan)");
     }
     scan = Scan{};
 }
@@ -1424,9 +1693,17 @@ bool enqueue(const Record& rec, const std::string& traversal_parent, uint32_t de
     uint32_t hash=u32(rec.bytes.data()+0x10);
     uint32_t count=u32(rec.bytes.data()+0x38);
     ++scan.records;
+    scan.diagnostic_rows.push_back({rec,traversal_parent,depth});
     // Keep full diagnostic traversal of both characters; only prepare a
     // manual stow for a bag in the controlled character's verified branch.
-    const bool candidate=bag_item_hash(hash) && u32(rec.bytes.data()+0x24)==BAG_SLOT;
+    const auto slot=u32(rec.bytes.data()+0x24);
+    if (depth==1 && hash==CHARACTER_BRANCH_HASH && slot==character_branch_slot(scan.inventory) &&
+        traversal_parent==scan.root_key)
+        ++scan.owned_branches;
+    if (depth==2 && hash==BAG_PARENT_HASH && slot==BAG_PARENT_SLOT &&
+        bag_owner(scan.inventory,rec)==BagOwner::Owned)
+        ++scan.owned_containers;
+    const bool candidate=bag_item_hash(hash) && slot==BAG_SLOT;
     if (candidate) {
         ++scan.candidates;
         const Guid parent=guid_at(rec,0x14);
@@ -1435,6 +1712,7 @@ bool enqueue(const Record& rec, const std::string& traversal_parent, uint32_t de
             carried_bag(scan.inventory,parent,verified) && same_guid(verified,guid)) {
             ++scan.bag_matches;
             scan.bag_parent=parent;
+            scan.bag_guid=verified;
         }
     }
     scan.csv << hex32(scan.inventory) << ',' << depth << ',' << key << ','
@@ -1456,6 +1734,7 @@ bool enqueue(const Record& rec, const std::string& traversal_parent, uint32_t de
 
 void begin_enumeration(const char* reason) {
     scan.root_stop=reason;
+    if (scan.root_stop!="zero_parent") scan.limited=true;
     scan.root_key=guid_text(guid_at(scan.root,0));
     scan.root_hash=hex32(u32(scan.root.bytes.data()+0x10));
     scan.phase=Phase::Enumerate;
@@ -1472,14 +1751,21 @@ void start_scan() {
     uint32_t id{};
     Guid guid{};
     Record item{};
-    if (!get_player_inventory(lo,hi,id) || !get_weapon_guid(lo,hi,guid)) {
-        log("[CarryAll] Scan: equip a weapon with a GUID first"); return;
+    if (!get_player_inventory(lo,hi,id)) {
+        log("[CarryAll] Scan: player inventory unavailable"); return;
     }
-    if (!read_item(id,guid,item) || zero_guid(guid_at(item,0))) {
-        log("[CarryAll] Scan: starting inventory record unavailable"); return;
+    const bool current_anchor=get_weapon_guid(lo,hi,guid);
+    // A hand-carried bag may prevent holding a firearm. Try the already
+    // observed back point 9 for a READ-ONLY snapshot, not manual stow.
+    if (!current_anchor && weapon_at(lo,hi,PROVEN_BACK_POINT,guid)!=Probe::Found) {
+        log("[CarryAll] Scan: equip or sling a weapon at verified back point 9 first"); return;
+    }
+    if (!read_item(id,guid,item) || !same_guid(guid_at(item,0),guid)) {
+        log("[CarryAll] Scan: starting inventory record unavailable or inconsistent"); return;
     }
 
-    fs::path directory=CARRYALL_SNAPSHOT_DIR;
+    fs::path directory=snapshot_directory();
+    if (directory.empty()) { log("[CarryAll] Cannot locate plugin snapshot directory"); return; }
     std::error_code ec;
     fs::create_directories(directory,ec);
     if (ec) { log("[CarryAll] Cannot create external snapshots directory"); return; }
@@ -1495,12 +1781,14 @@ void start_scan() {
     std::string base=stamp;
     for (unsigned i=1; fs::exists(directory/(base+".csv")) ||
                         fs::exists(directory/(base+".partial.csv")) ||
-                        fs::exists(directory/(base+".summary.txt")); ++i)
+                        fs::exists(directory/(base+".summary.txt")) ||
+                        fs::exists(directory/(base+".bags.csv")); ++i)
         base=std::string(stamp)+"-"+std::to_string(i);
     scan = Scan{};
     scan.partial=directory/(base+".partial.csv");
     scan.final=directory/(base+".csv");
     scan.summary=directory/(base+".summary.txt");
+    scan.bag_report=directory/(base+".bags.csv");
     scan.csv.open(scan.partial,std::ios::out|std::ios::trunc);
     if (!scan.csv) {
         log("[CarryAll] Cannot open external snapshot file"); scan=Scan{}; return;
@@ -1511,6 +1799,8 @@ void start_scan() {
     }
     scan.inventory=id;
     scan.anchor_weapon=guid_at(item,0);
+    scan.manual_allowed=current_anchor;
+    scan.anchor_source=current_anchor?"current_weapon":"back_point_9_read_only";
     scan.root=item;
     scan.root_guid=guid_at(item,0);
     scan.ancestors.insert(guid_text(scan.root_guid));
@@ -1559,6 +1849,7 @@ void advance_scan() {
         if (!read_child(scan.inventory,parent,index,child)) {
             ++scan.failed; scan.limited=true; continue;
         }
+        if (!same_guid(guid_at(child,0x14),parent)) scan.limited=true;
         if (!enqueue(child,guid_text(parent),depth)) {
             finish_scan(scan.csv.good()?"limited":"file_error"); return;
         }
@@ -1638,12 +1929,19 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     prepared={}; hidden={}; quick={}; draw_check={};
     keyboard_gesture={};controller_gesture={};
     last_vehicle_predicate=last_vehicle_handle=last_vehicle_entering=-2;
+    try {
+        const auto ini=config_path();
+        local_log_path=ini.empty()?fs::path{}:ini.parent_path()/L"CarryAll.log";
+        local_log_warned=false;
+    } catch (...) { local_log_path.clear(); }
+    log(("[CarryAll] Session start; version="+std::string(VERSION)+
+         " host ABI="+std::to_string(host->abi_major)+"."+std::to_string(host->abi_minor)).c_str());
     load_settings();
     try {initialize_controller();}
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.3.3 initialized (ownership revision)");
+    log("[CarryAll] ASI v0.3.5 initialized (back/hand slot revision)");
     return VISE_OK;
 }
 

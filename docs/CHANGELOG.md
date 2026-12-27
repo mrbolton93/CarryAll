@@ -93,3 +93,39 @@
 
 ## v0.1.0
 - Luau proof of concept loaded; ASI became the development path.
+
+<!-- CarryAll v0.3.4 -->
+## v0.3.4 — diagnostic build
+
+- Added timestamped CarryAll.log beside the ASI/INI, rotating at 512 KiB with
+  two backups. Host logging remains active; failure to write the local log
+  does not stop gameplay.
+- Report exact stow refusal checks and observed container/child records.
+  The v0.3.3 single-owned-bag eligibility rules remain unchanged.
+- Portable, on-demand snapshots now save beside the plugin in
+  CarryAll-snapshots; added bag-specific research CSV with structural ancestry,
+  broad discovery signals and branch hints. Snapshot traversal still has its
+  existing record/probe limits. Incomplete ancestry is marked limited.
+- Read-only snapshot fallback uses already observed weapon back point 9 when
+  the current weapon GUID is unavailable; no manual stow preparation in that case.
+- Added Compare-Bags.ps1 for hash/slot ancestry counts and raw-byte changes
+  on surviving bag-related records and ancestors. Compare-Snapshots excludes
+  research companion CSVs and accepts -Folder.
+- Strict C++20 mock regression suite passed. Windows SDK build, reporter
+  reproduction and live hand/back/trunk investigation are pending.
+
+<!-- CarryAll v0.3.5 -->
+## v0.3.5 — back/hand detection revision
+
+- Select one verified back-slot (2A0DE6F6) bag under controlled owner; allow
+  separate hand slot (42ED18B0), independently of enumeration order. Known
+  back-bag hash allowlist retained. Duplicate GUID/slot, inconsistent parent,
+  unexpected placement and >2 records fail closed.
+- Revalidate the original back bag in quick, manual, draw and ongoing stow.
+  A confirmed move to hand or a different back GUID cancels; secondary bag
+  changes alone do not. Existing bounded vehicle recovery/controls retained.
+- Bag report adds known hand-slot, observed storage container/descendant and
+  placement hints; reports remain read-only and eligibility is separate.
+- Added regression coverage and complete maintainer/Claude Code handoff.
+- Strict C++20 synthetic tests passed. Windows SDK build and live verification
+  pending; original GitHub reporter result not yet known.
