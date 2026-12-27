@@ -1,6 +1,6 @@
 # CarryAll
 
-If you enjoy what I do, consider supporting me: buymeacoffee.com/mrbolton93 :coffee:
+If you enjoy what I do, consider supporting me: [Buy me a coffee](https://buymeacoffee.com/mrbolton93) :coffee:
 <p align="center">
   <img src="./CarryAll.jpg" alt="CarryAll" width="100%">
 </p>
