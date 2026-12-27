@@ -51,3 +51,11 @@ Prefer existing bag interactions/animations. Do not modify the native gear wheel
 - [ ] Re-test original public LMB report; publish only with owner approval.
 - [ ] Separately approve future native storage, backpack, loot capacity,
       wearable exclusivity and partner access features.
+
+<!-- CarryAll v0.3.6 -->
+## v0.3.6 milestone
+
+- [x] v0.3.5 live tests: no bag, one and two bags, drop hand/back, partner-only.
+- [x] Vehicle entry regression identified from live logs; mock regression added.
+- [x] Live test: enter, drive and exit with one bag and with two bags, then
+      retrieve and confirm the same ammo and attachments.

@@ -1,5 +1,5 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-27 | source milestone v0.3.5 | Windows build/live verification pending**
+**Prepared 2026-12-27 | source milestone v0.3.6 | built on Windows and live-tested on Larp More Better, including vehicles**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
@@ -156,6 +156,7 @@ or issue closure.
 | 0.3.3 | Native animated sling/unsling request, 50ms vehicle persistence correction; exit better than entry; user later reported retrieval mode/ownership tests passed. Fixed MSVC max macro conflict. Shared root branch ownership patch fixed partner-only false positives and one bag each false refusal (two known hashes). |
 | 0.3.4 | First public issue LMB 0.9.1 refused stow; standalone rolling CarryAll.log, precise refusal reasons, portable full snapshots/report, read-only back anchor, comparison tools. Windows/live confirmed startup v0.3.4 ABI1.10 and complete scans. Actual two-bag refusal reproduced, not proven explanation of original reporter issue. |
 | 0.3.5 | Current source patch: unique back slot selection independent of secondary bag, identity-bound manual/quick stow, explicit placement swaps restore, expanded read-only diagnostic report. Synthetic regressions passed; Windows compilation, live tests and reporter reproduction pending. |
+| 0.3.6 | v0.3.5 live tests passed except vehicles: entry moves the worn bag to the hand slot, which cleared the stow. Keep the original bag's stow through confirmed vehicle transitions. Mock, Windows build and live tests passed for both characters. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -224,7 +225,10 @@ Source has bounded functions and distinct state structures:
   item/back bag/unique point. Existing bounded ChildChanged grace (750ms,
   one extension on confirmed entry, only already-applied original override)
   preserves previous entry behavior for a temporary back hash change; it
-  must not conceal an unverified new item or a confirmed hand-slot transfer.
+  must not conceal an unverified new item or a confirmed hand-slot transfer
+  on foot. v0.3.6 exception: in a confirmed vehicle transition the game itself
+  moves the original bag to the hand slot; keep the stow only for that same GUID
+  with no back bag, then allow a bounded wait after exit for its return.
   Empty/invalid layout/failed reads/attachment mismatch release override;
   existing bounded suspension can resume only same verified original on
   recovery. Do not equate a transient missing read with confirmed deletion.

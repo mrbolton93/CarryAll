@@ -126,3 +126,13 @@ verified back GUID. A confirmed back-to-hand slot move cancels, as does a
 different selected back GUID. Existing vehicle transient back-hash grace is
 only for the original already-applied override. No new game native signatures
 or inventory writes. See HANDOFF.md for complete current findings.
+
+## Vehicle hand-slot carry (v0.3.6)
+
+Confirmed live with v0.3.6 on both characters. With one bag, entry moves the
+original bag GUID from the back slot (2A0DE6F6) to the hand slot (42ED18B0)
+about 0.4 to 0.6 s after the first vehicle probe turns true. It returns to the
+back slot 0.3 to 1.2 s later and stays there while driving. When one entry was
+cancelled, the bag returned to the back slot about 3 s after it left, with the
+probes already reporting on foot. With two bags, no slot change was logged:
+the original stayed on the back and the second bag stayed in hand.

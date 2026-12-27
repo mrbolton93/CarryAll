@@ -1,4 +1,4 @@
-// CarryAll v0.3.5 - one-key virtual stow, with read-only inventory diagnostics.
+// CarryAll v0.3.6 - one-key virtual stow, with read-only inventory diagnostics.
 // VISE 1.1 ABI prefix; no native inventory mutations.
 #include <windows.h>
 #include <Xinput.h>
@@ -29,7 +29,7 @@
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.3.5";
+constexpr auto VERSION = "0.3.6";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -140,7 +140,7 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.5 - edit the INI beside CarryAll.asi with the game closed.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.6 - edit the INI beside CarryAll.asi with the game closed.
 ; 0 = Disabled, 1 = Enabled (for Enabled and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
@@ -1099,7 +1099,9 @@ void maintain_visibility() {
             now+std::chrono::milliseconds(750):Clock::time_point{};
         hidden.child_gap_extended=false;
         log(("[CarryAll] Bag state: "+std::string(bag_status_text(status))+
-             (bag_ok?" guid="+guid_text(bag):"")+" parent="+guid_text(hidden.parent)).c_str());
+             (bag_ok?" guid="+guid_text(bag):"")+
+             (!zero_guid(observed.hand)?" hand="+guid_text(observed.hand):"")+
+             " parent="+guid_text(hidden.parent)).c_str());
     }
     if (status==BagStatus::WrongOwner) {
         log("[CarryAll] Bag belongs to other character; clearing stow");
@@ -1109,8 +1111,14 @@ void maintain_visibility() {
         log("[CarryAll] Weapon drawn; clearing stow");
         restore_visibility();return;
     }
-    if (status==BagStatus::BackMissing ||
-        (!zero_guid(observed.hand) && same_guid(observed.hand,hidden.bag))) {
+    // v0.3.5 live logs: entering a vehicle moves the worn bag to the hand slot.
+    // That is not a removal while the ORIGINAL bag is the only one carried and
+    // a vehicle transition is confirmed (or its bounded exit wait is running).
+    const bool vehicle_carry=settings.resume_after_vehicle &&
+        status==BagStatus::BackMissing && same_guid(observed.hand,hidden.bag) &&
+        (vehicle==VehicleState::Transition || (hidden.suspended && hidden.vehicle_seen));
+    if (!vehicle_carry && (status==BagStatus::BackMissing ||
+        (!zero_guid(observed.hand) && same_guid(observed.hand,hidden.bag)))) {
         log("[CarryAll] Original bag left back slot; clearing stow");
         restore_visibility();return;
     }
@@ -1154,7 +1162,7 @@ void maintain_visibility() {
         }
         hidden.suspended=true;
         hidden.resume_deadline={}; // no timeout during a confirmed drive
-        if (bag_ok && safe_point) {
+        if ((bag_ok || vehicle_carry) && safe_point) {
             if (!maintain_verified_override(lo,hi,id) && hidden.active)
                 clear_visibility_override();
         } else {
@@ -1183,6 +1191,12 @@ void maintain_visibility() {
         }
         // Do not briefly restore a verified, still-holstered weapon just before
         // re-hiding it. Keep stow intent but release any uncertain override.
+        if (vehicle_carry && safe_point && hidden.override_applied) {
+            // Just exited: the bag returns to the back within a few seconds.
+            // Keep only the existing override, until resume_deadline at most.
+            maintain_verified_override(lo,hi,id);
+            return;
+        }
         if (!bag_ok || !safe_point || (hidden.vehicle_seen && vehicle!=VehicleState::OnFoot)) {
             maintain_child_gap();
             return;
@@ -1941,7 +1955,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.3.5 initialized (back/hand slot revision)");
+    log("[CarryAll] ASI v0.3.6 initialized (vehicle carry revision)");
     return VISE_OK;
 }
 
