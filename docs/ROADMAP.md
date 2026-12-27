@@ -12,7 +12,7 @@
 
 ## Next
 
-- [ ] Publish a release newer than v0.3.3.
+- [x] Publish a release newer than v0.3.3 (v0.3.7).
 - [ ] Confirm with the reporter of issue 1 that the new version works.
 - [ ] Test on runners other than Larp More Better.
 

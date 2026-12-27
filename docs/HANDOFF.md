@@ -5,7 +5,7 @@ Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
 local source, logs, and fresh observations take precedence when older notes
 describe pending tests that were later passed. Do not infer permission from
-access to a directory. The latest published release is still v0.3.3.
+access to a directory. The latest published release is v0.3.7.
 
 ## 1. Project purpose and maintainer preferences
 
@@ -370,8 +370,8 @@ cause, not confirmed by the reporter.
 
 ## 10. Next work
 
-1. Publish a release newer than v0.3.3, after maintainer review of the ZIP and
-   notes. Then ask the issue 1 reporter to try it.
+1. v0.3.7 was published on 2026-12-27 and issue 1 was closed. The maintainer
+   told the reporter; watch for their confirmation.
 2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
    while stowed, trunk-only bags on v0.3.7, and other runners.
 3. The trigger for Lucia's earlier slot swap is still unknown.
