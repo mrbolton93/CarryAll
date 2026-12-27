@@ -1,0 +1,43 @@
+# Third-party SDK and local research/reference material
+/sdk/
+/reference/
+
+# Local generated project and release data
+/build/
+/releases/
+/snapshots/
+/backups/
+/updates/
+/out/
+/.vs/
+/.vscode/
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+*.vcxproj*
+*.sln
+*.user
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.asi
+*.dll
+*.exe
+*.log
+*.partial
+*.zip
+*.7z
+*.rar
+*.tmp
+*.bak
+*.ini.backup
+Thumbs.db
+.DS_Store
+
+# Game/launcher/saves are never part of this repository
+/game/
+/saves/
+/plugins/
+/logs/

@@ -1,0 +1,95 @@
+# Changelog
+
+## v0.3.3 — ownership pre-release revision
+
+- Fixed the shared-inventory selection bug: player with partner-only bag could stow, while one bag each incorrectly blocked stow. The quick search now walks only the controlled character's verified branch. All paths (including cached manual stow and ongoing visibility management) verify owner ancestry before accepting a bag.
+- Jason inventory C0000003 corresponds to depth-1 slot D07C7F8D in the three live snapshots; Lucia inventory C0000002 corresponds to DEA71BFA based on prior carried-bag snapshots and the handoff. Test both characters in game. Unknown inventory/branch and ambiguous multiple bags in own container fail closed. No hardcoded per-instance GUIDs.
+- Recognize observed bag hashes 0F8B3AA4 and 8C703474 only under the verified bag slot/container/owner path. Hand/back selection for two bags on one character remains unresolved.
+- Prevent MSVC windows.h max macro collision using `(std::max)(...)`. New initialization log identifies ownership revision.
+- Mock tests pass for both owners, both bag variants, no bags, partner-only, one each, handoff, unknown/ambiguous owners, manual/snapshot paths, and previous input/animation/vehicle tests. Live and Windows compilation still pending.
+
+## v0.3.3 — entry/draw pre-release revision
+
+- Live v0.3.3 report: the weapon stays hidden on vehicle exit, but remains visible during entry.
+- Poll stow at 50 ms when vehicle persistence is enabled and add an optional dedicated getting-into-vehicle predicate. Reapply only the original already-hidden weapon during the short verified child-change gap; extend that gap once on confirmed entry, bounded by VehicleResumeTimeoutMs. Empty parent, missing/ambiguous attachment, replacement or timeout release the override.
+- RetrieveAnimation (1 animated request, 0 instant) is independent of StowAnimation; Back mode is unchanged. Restore visibility first, select by original GUID with non-forced flag in animated mode, and verify the original weapon reaches a hand. No automatic forced retry on animation failure.
+- Player-first README with prebuilt installation and separate developer requirements. VISE target profile 1.0.2.1 verified in upstream docs and the local manifest; runtime 1.0.0 observed, SDK 1.0.1 distinct.
+- Synthetic regression tests passed; live entry/unsling tests and Windows build remain pending. Same version number retained for this pre-release revision.
+
+## v0.3.3 — approved animation and vehicle flicker refinement
+
+- v0.3.2 live tests passed: original GUID draw, Back mode, controller toggle and vehicle persistence. Bag child record changed on entry; same bag GUID returned on exit. Trunk/drop emptied the parent.
+- Default controller toggle is LT + DPadDown (avoids the observed LB wheel conflict on the user's controller).
+- StowAnimation 1 requests the existing native holster transition without the force-in-hand flag, waits for point 9 and at least 250 ms of stable attachment; 0 preserves instant v0.3.2 behavior. Actual sling animation must be verified in-game.
+- Preserve an existing original-weapon override through a child-record change for up to 750 ms, never acquire a new override without a verified bag, restore on empty parent or uncertain original attachment. While suspended check every 50 ms and avoid the unnecessary restore/re-hide pair on exit.
+- Mock regression tests passed. Added a separate clean GitHub source package, portable build instructions, default INI, docs, .gitignore and synthetic tests; no game/SDK/private data or compiled binaries.
+
+## v0.3.2 — approved toggle, controller, vehicle recovery
+
+- Keyboard and controller independent modes: 0 combination, 1 hold, 2 double tap, 3 single press. Default F12 and LB + DPadDown; configurable INI with comments, legacy v0.3.1 compatibility.
+- A single deliberate toggle stows/retrieves. RetrieveMode 0 requests draw of the original GUID and verifies it reaches a hand; mode 1 restores back visibility only. Normal wheel draw and emergency restore remain available.
+- Existing stow and diagnostic inventory traversal preserved. No new inventory/bag subsystem, UI, or unrelated changes.
+- v0.3.1 logs showed immediate cancellation on missing bag before vehicle recognition. Restore visibility immediately but preserve intent for a bounded grace period; add independent vehicle handle detection and transition-only bag/vehicle logs. Verify identical bag and weapon on resume, cancel on an actual replacement or timeout.
+- Mock host: all four input gestures, XInput callback dispatch/reconnection, INI validation/legacy config, draw/back modes, early bag loss before vehicle detection, resume, drop/timeout and restore retry passed. Real Windows/VISE and GameSir input still need testing.
+
+## v0.3.1 — vehicle resume and INI
+
+- User confirmed trunk storage restores visibility, but entering/exiting a vehicle with the duffel worn caused the slung weapon to reappear.
+- Separate stow intent from the live visibility override. Suspend on a confirmed vehicle transition; reapply only to the same verified bag and original unique point-9 weapon after exit.
+- Clear intent on drawing, bag replacement, player change, or inability to verify the original bag/weapon within the exit timeout. Explicit restore retries without re-hiding.
+- Add CarryAll.ini next to the loaded ASI; auto-create if absent. Support six configurable shortcuts, a vehicle resume toggle, and bounded check/holster/resume timings. Existing INI is preserved.
+- Mock C++20 tests passed; actual VISE native behavior and Windows build require a live test.
+
+## v0.3.0 — one-key visual stow
+
+- Ctrl+Shift+O now starts shallow bag discovery and an automatic holster request, then checks the exact original GUID on verified point 9 before concealment.
+- Preserve the full CSV scanner and move the proven manual hide shortcut to Ctrl+Shift+J. Ctrl+Shift+P cancels or restores.
+- Refuse missing or ambiguous bags; restore on bag, weapon or character change.
+- No inventory movement, capacity changes, save modification or police AI changes.
+- Synthetic C++20 host tests passed; live automatic holstering and shallow search still need testing on Windows.
+
+## v0.2.6 — experimental visual stow (game-tested)
+
+- User confirmed weapon and alert icon disappear; original ammo/attachments preserved; wheel draw works; dropping the bag restores visibility. Point 9 verified for this weapon. Police reaction is situational.
+- Actual bag hash 0F8B3AA4 confirmed from v0.2.5 complete snapshots; default comparison candidate updated.
+- Gate visibility on one native bag, verified original weapon GUID, and unique matching body point.
+- Request restore on bag/character/weapon changes; manual restore shortcut. No inventory or police mutation.
+- Omit obsolete NoTypeInformation Export-Csv switch.
+- Mock validation passed; Windows build and playtest pending.
+
+## v0.2.5 — diagnostic source update, pending real build and playtest
+- Complete replacement source; removed obsolete experimental inventory mutations.
+- Breadth-first, GUID-deduplicated traversal with a per-tick child-read budget.
+- External CSV/raw record export and coverage summaries.
+- Comparison utility and automatically displayed suspected container subtree.
+- Cancellation retains partial file; no game deployment automation.
+- Documentation consolidated; prior files backed up by updater.
+- Synthetic host test passed; actual game not yet tested.
+
+## v0.2.4
+- Read-only depth-first inventory scanner verified in gameplay.
+- Both comparisons hit 500-record cutoff, so added/removed observations were incomplete.
+- DF585731, slot E99F1E83, three children, candidate only.
+- Duplicate source insertion caused build error and was corrected; avoid textual append patches.
+
+## v0.2.3
+- Attempted GUID-based unequip/re-equip using clothing-native signature.
+- Item lookup matched weapon hash and GUID.
+- Unequip returned zero; weapon stayed visible and on wheel.
+- Re-equip result nonzero did not prove restoration because weapon was never removed.
+- Failure left prototype storage occupied; removed obsolete implementation in v0.2.5.
+
+## v0.2.2
+- Set/reset longarm capacity native returned success.
+- Wheel still had only two longarm slots; ability to carry a third not proven.
+- F10 graphics and F11 achievements conflict; bindings removed.
+
+## v0.2.1
+- In-game weapon, 128-bit ped handle, inventory, GUID and ammo inspection successful.
+
+## v0.2.0
+- Native ASI foundation, tested offline and in-game.
+- Renamed Carryall to CarryAll; revalidation of naming-only change skipped.
+
+## v0.1.0
+- Luau proof of concept loaded; ASI became the development path.
