@@ -11,6 +11,9 @@ static std::map<uint64_t,std::string> names;
 static bool holstered=false,visible=true,in_vehicle=false,point_available=true;
 static bool predicate=false,entering=false,entry_probe_available=true,duplicate_point=false;
 static bool restore_failure=false,draw_success=true,pad_connected=true;
+// Worn parachute prop: present near the player and attached to the player.
+static bool prop_near=false,prop_attached=true;
+static uint64_t prop_model=PARACHUTE_MODEL;
 static uint32_t mock_inventory=LUCIA_INVENTORY;
 static unsigned holster_calls=0,draw_calls=0,hide_calls=0,restore_calls=0,child_reads=0;
 static XINPUT_STATE mock_pad{};
@@ -59,6 +62,14 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         assert(a[2]==9);if(a[3]&&restore_failure)return VISE_ERR_NOT_SUPPORTED;
         visible=a[3]!=0;if(visible)++restore_calls;else ++hide_calls;
     }else if(n=="ENTITY::DOES_ENTITY_EXIST"){}
+    else if(n=="ENTITY::GET_ENTITY_COORDS"){assert(c->arg_count==3&&a[2]==1);c->return_count=2;c->returns[0]=0x55;c->returns[1]=0x66;}
+    else if(n=="OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"){
+        assert(c->arg_count==6&&a[0]==0x55&&a[1]==0x66&&a[2]==0x40000000&&a[3]==PARACHUTE_MODEL&&a[4]==0);
+        c->return_count=2;c->returns[0]=prop_near&&a[5]==0?700:0;c->returns[1]=0;
+    }else if(n=="ENTITY::GET_ENTITY_MODEL"){assert(c->arg_count==2);c->returns[0]=a[0]==700?prop_model:0x99;}
+    else if(n=="ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"){assert(c->arg_count==4&&a[2]==100&&a[3]==101);c->returns[0]=a[0]==700&&prop_attached;}
+    // Live v0.4.0: the VISE object list crashed the game; IS_ENTITY_VISIBLE has no known signature.
+    else if(n=="ENTITY::IS_ENTITY_VISIBLE"||n.rfind("VISE::_POOL",0)==0){assert(!"unsafe native");}
     else if(n=="PED::IS_PED_IN_ANY_VEHICLE"){assert(c->arg_count==5);c->returns[0]=predicate;}
     else if(n=="PED::IS_PED_GETTING_INTO_A_VEHICLE"){assert(c->arg_count==2);if(!entry_probe_available)return VISE_ERR_NOT_SUPPORTED;c->returns[0]=entering;}
     else if(n=="PED::GET_VEHICLE_PED_IS_IN"){assert(c->arg_count==3&&a[2]==1);c->return_count=2;c->returns[0]=in_vehicle?0x1212:0;c->returns[1]=0;}
@@ -430,10 +441,79 @@ int main(){
     assert(scan.phase==Phase::Idle&&!prepared.ready);
     assert(read_text(local_log_path).find("Bag report:")!=std::string::npos);
     holstered=false;
+    // v0.4.0: a visible parachute is a second carrier, bound to its own record.
+    // The record always exists; only equipped==1 means the pack is on show.
+    const auto pack_shown=[](uint32_t id,unsigned char on){records[id].bytes[0x28]=on;};
+    add(630,2,PARACHUTE_HASH,TOOL_SLOT);add(631,9,PARACHUTE_HASH,TOOL_SLOT);
+    drop();attempt_refused(); // no bag, pack owned but not visible
+    pack_shown(631,1);attempt_refused(); // only the partner's pack is visible
+    pack_shown(631,0);pack_shown(630,1);run_quick();
+    assert(same_guid(hidden.bag,guid_at(records[630],0))&&same_guid(hidden.parent,hidden.bag));
+    toggle_stow();advance_draw();assert(!hidden.active&&visible); // retrieve
+    assert(draw_check.active);holstered=false;draw_check.next={};advance_draw();assert(!draw_check.active);
+    // Hiding or removing the pack shows the weapon at once, then ends the stow.
+    run_quick();pack_shown(630,0);check();assert(visible&&!hidden.override_applied);
+    hidden.resume_deadline=Clock::now()-std::chrono::seconds(1);check();assert(!hidden.active&&visible);
+    // Vehicle entry and exit with the pack still visible keep the stow.
+    pack_shown(630,1);run_quick();r=restore_calls;in_vehicle=true;check();assert(!visible);
+    in_vehicle=false;check();assert(hidden.active&&!hidden.suspended&&!visible&&restore_calls==r);
+    // Live v0.4.0: the game clears the flag during vehicle exit and never sets it
+    // again, while the pack prop returns to the back. No flicker, stow resumes.
+    r=restore_calls;in_vehicle=true;check();pack_shown(630,0);check();assert(hidden.active&&!visible);
+    in_vehicle=false;check();assert(hidden.active&&hidden.suspended&&!visible); // waiting for the prop
+    prop_near=true;check();assert(hidden.active&&!hidden.suspended&&!visible&&restore_calls==r);
+    // Hiding the pack afterwards removes the prop: show the weapon and refuse.
+    prop_near=false;check();assert(visible);assert(restore_visibility());attempt_refused();
+    // A fresh stow works from the prop alone, but only the worn, visible, exact one.
+    prop_near=true;run_quick();assert(same_guid(hidden.bag,guid_at(records[630],0)));assert(restore_visibility());
+    prop_attached=false;attempt_refused();prop_attached=true;
+    prop_model=0x1234;attempt_refused();prop_model=PARACHUTE_MODEL;
+    assert(read_text(local_log_path).find("Parachute probe: flag=0 prop=2")!=std::string::npos);
+    // If the prop never returns after the exit, the bounded wait ends the stow.
+    prop_near=false;pack_shown(630,1);run_quick();in_vehicle=true;check();pack_shown(630,0);check();
+    in_vehicle=false;check();assert(!visible);
+    hidden.resume_deadline=Clock::now()-std::chrono::seconds(1);check();assert(!hidden.active&&visible);
+    pack_shown(630,1);run_quick();
+    // The pack moving to the partner, or its record vanishing, releases the weapon.
+    write32(records[630],0x14,9);check();assert(!hidden.active&&visible);write32(records[630],0x14,2);
+    run_quick();{auto pack=records[630];records.erase(630);check();assert(visible);records[630]=pack;}
+    assert(restore_visibility());
+    // A duffel on the back always wins, and losing it does not switch carriers.
+    pickup();run_quick();assert(same_guid(hidden.bag,guid_at(records[5],0)));
+    drop();check();assert(visible&&!hidden.override_applied);assert(restore_visibility());
+    // Hand-only duffel: the visible pack qualifies on its own evidence.
+    pickup();write32(records[5],0x24,HAND_BAG_SLOT);run_quick();
+    assert(same_guid(hidden.bag,guid_at(records[630],0)));assert(restore_visibility());
+    // A duffel picked up during a parachute stow does not disturb it.
+    drop();write32(records[5],0x24,BAG_SLOT);run_quick();pickup();check();
+    assert(hidden.active&&!visible);assert(restore_visibility());drop();
+    // Same hash outside the tool slot, an unknown flag and duplicates are refused.
+    write32(records[630],0x24,0x12345678);attempt_refused();write32(records[630],0x24,TOOL_SLOT);
+    pack_shown(630,2);attempt_refused(); // unknown flag, nothing attached
+    pack_shown(630,1);
+    add(632,2,PARACHUTE_HASH,TOOL_SLOT);pack_shown(632,1);attempt_refused();pack_shown(632,0);
+    run_quick();assert(restore_visibility()); // a hidden second record is ignored
+    // Each character uses their own pack.
+    mock_inventory=JASON_INVENTORY;children[6].clear();write32(records[6],0x38,0);attempt_refused();
+    pack_shown(631,1);run_quick();assert(same_guid(hidden.bag,guid_at(records[631],0)));
+    assert(restore_visibility());mock_inventory=LUCIA_INVENTORY;
+    // A hot-loaded copy releases a weapon hidden by the build it replaced.
+    visible=false;hot_loaded=true;first_tick=true;on_tick(nullptr,0);assert(visible);
+    visible=false;hot_loaded=false;first_tick=true;on_tick(nullptr,0);assert(!visible);visible=true;
+    // INI switch, and the snapshot report marks the pack.
+    {std::istringstream off("[Gameplay]\nParachuteAsBackpack=0\n");read_settings(off);}
+    assert(!settings.parachute_backpack);attempt_refused();settings.parachute_backpack=true;
+    holstered=false;start_scan();for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
+    assert(!prepared.ready);reports.clear();
+    for (const auto& file:fs::directory_iterator(snapshot_directory()))
+        if (file.path().filename().string().ends_with(".bags.csv")) reports+=read_text(file.path());
+    assert(reports.find("parachute_visible,controlled_branch")!=std::string::npos);
+    assert(reports.find("parachute_not_visible,controlled_branch")!=std::string::npos);
+    pickup();
     // Controller reconnect requires release; holding the chord does not toggle.
     pad_connected=false;on_tick(nullptr,0);assert(pad_index==-1);
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack\n";
 }

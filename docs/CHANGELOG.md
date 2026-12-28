@@ -3,6 +3,38 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## v0.4.0 — parachute as a backpack (not released)
+
+- A visible parachute now allows stowing, using the same button as a duffel. A
+  duffel on the back is used first if both are worn. Player request.
+- Live snapshots (no pack, visible, hidden) changed one byte: the equipped flag
+  of `tool_parachute_backpack`. Detection is read-only and uses that flag,
+  because the item record exists even when the pack is not shown.
+- Hiding or removing the parachute makes a stowed weapon visible again.
+- New `ParachuteAsBackpack` setting, on by default. Existing INIs without it
+  use the default. Snapshot bag reports mark the parachute.
+- First live test on Larp More Better: stow, retrieve, hidden refusal, hiding
+  while stowed, duffel plus parachute, duffel only and the second character
+  passed. Opening the parachute uses it up, so the weapon becomes visible and
+  stowing is refused until another pack is worn.
+- Failed: after leaving a vehicle the weapon was visible and stowing was refused
+  until the parachute was hidden and shown again. The game clears the equipped
+  flag about 2 s before the exit completes and leaves it off.
+- First fix failed live: the game reports no weapon attach point and no parachute
+  state for the pack, even while it is shown. Both checks were removed.
+- Second fix: when the flag is off, accept the parachute's
+  own prop if that exact model is attached to the character. The
+  stow is also kept through a confirmed vehicle ride and the bounded exit wait.
+  The log records the flag and prop state for each stow request and change.
+- Removed a debug listing of nearby objects: calling VISE's object list from the
+  plugin crashed the game on the first stow, before the prop check could run.
+- Live-tested on Larp More Better: the weapon stayed stowed through a vehicle ride
+  and could be stowed again afterwards with the flag still off (flag=0 prop=2). A
+  hidden parachute was refused (flag=0 prop=0). No crash in that session.
+  Hiding the pack while stowed and the second character passed on the same build.
+- `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
+  VISE makes the back weapon visible once, because a reload forgets a stow.
+
 ## v0.3.7 — accept any bag worn on the back
 
 - v0.3.6 live test: two bags from new sources were refused. Both had item hash

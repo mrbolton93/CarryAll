@@ -31,7 +31,6 @@ Use VISE_PLUGIN_ENTRY / VISE_PLUGIN_SHUTDOWN. Verify ABI major/minor and prefix 
 - _INVENTORY_MOVE_INVENTORY_ITEM, _INVENTORY_SWAP_INVENTORY_ITEM, _INVENTORY_UNEQUIP_ITEM, _IS_WEAPON_A_LONGARM: names/hashes known, signatures and effects not verified. Do not invoke blindly.
 - _INVENTORY_GET_ITEM_QUANTITY_WITH_GUID: name exists, signature unverified; do not invoke in this version.
 - Bag-specific natives not found by name.
-- Parachute gear slot exists in the wheel; backpack model reuse is a hypothesis.
 
 ## Inventory record layout
 
@@ -141,3 +140,37 @@ Observed back-slot item hashes so far: 0F8B3AA4, 8C703474 and 970D49AE. Assume
 there are more. Eligibility uses owner branch, container ADD53A2D / 5E21B84F and
 slot 2A0DE6F6; the known hashes remain only as diagnostic report signals. The
 snapshot candidate column now means any record in the back slot.
+
+## Parachute record (v0.4.0)
+
+Five complete Jason snapshots on 2026-12-27, long gun carried and no duffel, in
+the order no pack, no pack, visible, visible, hidden. Of 2179 records, one byte
+changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
+0, 0, 1, 1, 0. The gun stayed on point 9 with the pack visible.
+
+- C4DE1C03 is `SLOTID_TOOL` (SDK header). 02874CE7 matches the JOAAT of
+  `tool_parachute_backpack`; crowbar, slim jim and screwdriver names match other
+  records in that slot. The names are hash matches, not read from the game.
+- The record is a direct child of each character branch (4F31C2D3) and exists
+  whether or not the pack is shown, so only the flag shows a visible pack.
+- The item GUID stayed the same across those five snapshots. In an earlier
+  session Lucia's GUID changed when the flag turned on.
+- Vehicles: the flag stayed 1 while driving, went to 0 about 2 s before the exit
+  completed, and was still 0 more than 40 s later. Hiding and showing the pack
+  set it again with the same GUID.
+- Opening the parachute removes the record (item read fails). A later pack has a
+  new GUID.
+- Ruled out live: GET_PED_WEAPON_GUID_AT_ATTACH_POINT finds the pack at none of
+  points 0 to 20, and PED::GET_PED_PARACHUTE_STATE returns -1, shown or not.
+- Community save notes name the prop `prop_am_player_parachute_ram_bag_01a`
+  (https://github.com/NotHGM/save-garage/blob/main/docs/outfit-notes.md). Object
+  models use 64-bit MurmurHash3 names, here C5A1B1AAD79B45B7. Confirmed live:
+  attached while worn, also after a vehicle exit (flag=0 prop=2), and not found
+  once the pack was hidden (flag=0 prop=0).
+- Calls used, all read-only: ENTITY::GET_ENTITY_COORDS (h,b->v3),
+  OBJECT::GET_CLOSEST_OBJECT_OF_TYPE (v3,f32,u64,u64,b->h),
+  ENTITY::GET_ENTITY_MODEL (h->u64), ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY
+  (h,h->b); these signatures come from VISE's body_prop.luau.
+- Do not call VISE::_POOL_SNAPSHOT or _POOL_SNAPSHOT_AT from CarryAll: a live
+  stow crashed inside that VISE call. ENTITY::IS_ENTITY_VISIBLE is also not used,
+  because no local script confirms its signature.
