@@ -1,5 +1,5 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-27 | source milestone v0.4.0 | first live test passed except after vehicles; fix pending live test**
+**Prepared 2026-12-28 | source milestone v0.4.0 | live tests passed; release package prepared**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
@@ -381,15 +381,15 @@ cause, not confirmed by the reporter.
 2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
    while stowed, trunk-only bags on v0.3.7, and other runners.
 3. The trigger for Lucia's earlier slot swap is still unknown.
-4. v0.4.0 passed live on foot, through a vehicle, as both characters and when the
-   pack is hidden while stowed. A partner's nearby pack is mock-tested only.
-5. The sling without a bag (`SlingWithoutBag`) passed live, on 2026-12-27. Only a completed search
-   that finds no bag may sling; every failed check still refuses. The slung record
-   is separate from `hidden` and never grants stow. Pistols are untested: the log
-   line "Slung weapon found at point" shows where a weapon was found.
-6. Dynamic drawing (`DynamicDrawing`) passed live as Jason and Lucia.
-   Read the "Dynamic drawing; height=" lines if stance looks wrong.
-7. Later features are listed in ROADMAP.md and each needs separate approval. Do
+4. v0.4.0 passed live as both characters: parachute on foot and through a vehicle,
+   hiding the pack while stowed, the sling without a bag, and dynamic drawing. In
+   play, both characters put parachutes on and take them off together, so the case
+   of only the partner wearing one is covered by mock tests alone.
+5. Only a completed search that finds no bag may sling; every failed check still
+   refuses. The slung record is separate from `hidden` and never grants stow.
+6. If the stance looks wrong, read the "Dynamic drawing; height=" log lines.
+7. Next: the empty duffel from the trunk (v0.5.0), which needs separate approval.
+8. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.
 

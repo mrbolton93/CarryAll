@@ -1,6 +1,6 @@
 # Roadmap
 
-## Working now (v0.3.7)
+## Working now (v0.4.0)
 
 - [x] One-button virtual stow and retrieve with the original weapon, ammo and
       attachments.
@@ -8,23 +8,19 @@
 - [x] Any bag type worn on the back, with a second bag allowed in hand.
 - [x] Separate bag ownership for Jason and Lucia.
 - [x] Stow kept through vehicle entry, driving and exit.
+- [x] A visible parachute works as a backpack for stowing.
+- [x] Sling the weapon visibly with the same button when no bag is worn.
+- [x] Dynamic drawing: picks a carried weapon by stance and off hand.
 - [x] Local rolling log, exact refusal reasons and on-demand snapshots.
 
 ## Next
 
-- [x] Publish a release newer than v0.3.3 (v0.3.7).
+- [ ] Publish v0.4.0.
 - [ ] Confirm with the reporter of issue 1 that the new version works.
 - [ ] Test on runners other than Larp More Better.
 
 ## Planned
 
-- [x] v0.4.0: stow with a visible parachute pack worn, as a backpack option
-      (player request). Detection should be read-only, with an INI switch.
-      Working live, including through vehicles. Not released yet.
-- [x] v0.4.0: sling the weapon visibly with the same button when no bag is worn
-      (maintainer request). Working live, not released.
-- [x] v0.4.0: dynamic drawing, which picks a carried weapon by stance and off hand
-      (maintainer request). Working live, not released.
 - [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs
       separate approval, because it adds an item. Still to find: whether the
       game keeps an empty bag. Test on a backup save.
