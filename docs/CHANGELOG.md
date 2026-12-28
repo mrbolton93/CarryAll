@@ -32,6 +32,11 @@ version; later entries record the results.
   and could be stowed again afterwards with the flag still off (flag=0 prop=2). A
   hidden parachute was refused (flag=0 prop=0). No crash in that session.
   Hiding the pack while stowed and the second character passed on the same build.
+- With no duffel or parachute, the stow button now slings the held weapon on the
+  back, visible, and the next press draws the same weapon. Maintainer request.
+  New `SlingWithoutBag` setting, on by default. Mock-tested; live test pending.
+  It uses the existing holster and draw calls and never changes visibility. A bag
+  that is only in hand, unreadable or ambiguous is still refused. On foot only.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
   VISE makes the back weapon visible once, because a reload forgets a stow.
 

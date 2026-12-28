@@ -148,7 +148,7 @@ fs::path snapshot_directory() {
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
 constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.4.0 - edit the INI beside CarryAll.asi with the game closed.
-; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack and ResumeAfterVehicle).
+; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
 RetrieveMode=0
@@ -158,6 +158,8 @@ StowAnimation=1
 RetrieveAnimation=1
 ; ParachuteAsBackpack: 1 = A visible parachute on your back also allows stowing.
 ParachuteAsBackpack=1
+; SlingWithoutBag: 1 = With no duffel or parachute, sling the weapon visibly.
+SlingWithoutBag=1
 ResumeAfterVehicle=1
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
 VisibilityCheckMs=250
@@ -233,7 +235,7 @@ struct Settings {
     Hotkey snapshot{'K',true,true,false,"Ctrl+Shift+K"};
     Hotkey cancel{'L',true,true,false,"Ctrl+Shift+L"};
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
-    bool resume_after_vehicle=true, parachute_backpack=true;
+    bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -531,6 +533,7 @@ void read_settings(std::istream& input) {
             else if (key=="RETRIEVEANIMATION") valid=parse_int(value,settings.retrieve_animation,0,1);
             else if (key=="RESUMEAFTERVEHICLE") valid=parse_bool(value,settings.resume_after_vehicle);
             else if (key=="PARACHUTEASBACKPACK") valid=parse_bool(value,settings.parachute_backpack);
+            else if (key=="SLINGWITHOUTBAG") valid=parse_bool(value,settings.sling_without_bag);
             else if (key=="VISIBILITYCHECKMS")
                 valid=parse_int(value,settings.visibility_check_ms,50,1000);
             else if (key=="HOLSTERTIMEOUTMS")
@@ -618,7 +621,8 @@ void log_bindings() {
         std::string("disabled"))+" | RetrieveMode="+std::to_string(settings.retrieve_mode)+
         " | StowAnimation="+std::to_string(settings.stow_animation)+
         " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)+
-        " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)).c_str());
+        " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)+
+        " | SlingWithoutBag="+std::to_string(settings.sling_without_bag?1:0)).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -1337,6 +1341,15 @@ struct DrawCheck {
     Clock::time_point deadline{},next{};
 };
 DrawCheck draw_check;
+// The last weapon put on the back without a bag. It stays visible and is never
+// hidden; this only remembers which weapon the next press should draw.
+struct Slung {
+    bool active{};
+    uint64_t lo{},hi{};
+    uint32_t inventory{};
+    Guid weapon{};
+};
+Slung slung;
 void advance_draw() {
     if (!draw_check.active) return;
     const auto now=Clock::now();
@@ -1353,6 +1366,23 @@ void advance_draw() {
     if (now>=draw_check.deadline) {
         draw_check={};log("[CarryAll] Draw not confirmed; weapon visible, use weapon wheel");
     }
+}
+void request_draw(uint64_t lo,uint64_t hi,uint32_t id,Guid weapon) {
+    // Community-documented native 0xC2A86DC7ED046A01, eight slots.
+    // Non-forced selection requests the engine's normal unsling/draw behavior.
+    // The BOOL's effect on this GUID variant still needs a live animation test.
+    // Use the original GUID, not a weapon hash or newly granted item.
+    vise_native_ctx_v1 call{};
+    if (!invoke_hash(0xC2A86DC7ED046A01ULL,
+        {lo,hi,ptr(weapon.bytes.data()),settings.retrieve_animation==0?1ULL:0ULL,0,0,0,4},call)) {
+        log("[CarryAll] Draw request unavailable; weapon visible, use weapon wheel");return;
+    }
+    const auto now=Clock::now();
+    draw_check={true,lo,hi,id,weapon,
+        now+std::chrono::milliseconds(settings.holster_timeout_ms),now};
+    log(settings.retrieve_animation==1?
+        "[CarryAll] Animated draw requested for original weapon GUID":
+        "[CarryAll] Instant draw requested for original weapon GUID");
 }
 void retrieve_weapon() {
     // Never equip if a restore is still pending or the original weapon/bag
@@ -1376,22 +1406,7 @@ void retrieve_weapon() {
     if (!can_draw) {
         log("[CarryAll] Automatic draw refused: original bag/weapon not verified; use weapon wheel");return;
     }
-    // Community-documented native 0xC2A86DC7ED046A01, eight slots.
-    // Non-forced selection requests the engine's normal unsling/draw behavior.
-    // The BOOL's effect on this GUID variant still needs a live animation test.
-    // Use the original GUID, not a weapon hash or newly granted item.
-    Guid weapon=original.weapon;
-    vise_native_ctx_v1 call{};
-    if (!invoke_hash(0xC2A86DC7ED046A01ULL,
-        {lo,hi,ptr(weapon.bytes.data()),settings.retrieve_animation==0?1ULL:0ULL,0,0,0,4},call)) {
-        log("[CarryAll] Draw request unavailable; weapon visible, use weapon wheel");return;
-    }
-    const auto now=Clock::now();
-    draw_check={true,lo,hi,id,original.weapon,
-        now+std::chrono::milliseconds(settings.holster_timeout_ms),now};
-    log(settings.retrieve_animation==1?
-        "[CarryAll] Animated draw requested for original weapon GUID":
-        "[CarryAll] Instant draw requested for original weapon GUID");
+    request_draw(lo,hi,id,original.weapon);
 }
 
 // Quick search follows only the controlled character's verified depth-1
@@ -1457,6 +1472,7 @@ void start_quick() {
     }
     prepared={};
     quick={};
+    slung={};
     last_pack_flag=last_pack_prop=-1; // log the probe for every stow request
     quick.phase=QuickPhase::Ascend;
     quick.inventory=id; quick.lo=lo; quick.hi=hi;
@@ -1464,6 +1480,46 @@ void start_quick() {
     quick.ancestors.insert(guid_text(target));
     log(("[CarryAll] Stow requested; inventory=0x"+hex32(id)+
          " owner slot=0x"+hex32(character_branch_slot(id))).c_str());
+}
+// A real weapon in the hands. Fists may also report an item, so exclude them.
+bool weapon_in_hands(uint64_t lo,uint64_t hi,uint32_t id) {
+    Guid held{};
+    Record item{};
+    uint64_t unarmed{};
+    return get_weapon_guid(lo,hi,held) && target_held(lo,hi,held) &&
+        read_item(id,held,item) && same_guid(guid_at(item,0),held) &&
+        scalar("WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH",{lo,hi},unarmed) &&
+        u32(item.bytes.data()+0x10)!=static_cast<uint32_t>(unarmed);
+}
+// Second press after a sling: draw the same weapon if it is still on this
+// character's body. Returns false when a normal stow or sling should run.
+bool draw_slung_weapon() {
+    if (!slung.active) return false;
+    const auto original=slung;
+    uint64_t lo{},hi{};uint32_t id{};
+    if (!get_player_inventory(lo,hi,id) || lo!=original.lo || hi!=original.hi ||
+        id!=original.inventory || weapon_in_hands(lo,hi,id)) {
+        slung={};return false;
+    }
+    if (vehicle_state(lo,hi)!=VehicleState::OnFoot) {
+        log("[CarryAll] Slung weapon not drawn: not on foot");return true; // keep it for later
+    }
+    slung={};
+    Record record{};
+    uint32_t matches=0,point=0;
+    for (uint32_t ap=2;ap<=20;++ap) {
+        Guid g{};
+        const auto result=weapon_at(lo,hi,ap,g);
+        if (result==Probe::Unavailable) {matches=0;break;}
+        if (result==Probe::Found && same_guid(g,original.weapon)) {++matches;point=ap;}
+    }
+    if (matches!=1 || hands_state(lo,hi,original.weapon)!=Hands::Clear ||
+        !read_item(id,original.weapon,record) || !same_guid(guid_at(record,0),original.weapon)) {
+        log("[CarryAll] Slung weapon no longer verified on the body; use the weapon wheel");return true;
+    }
+    log(("[CarryAll] Slung weapon found at point "+std::to_string(point)).c_str());
+    request_draw(lo,hi,id,original.weapon);
+    return true;
 }
 void toggle_stow() {
     if (quick.phase!=QuickPhase::Idle) {
@@ -1474,6 +1530,7 @@ void toggle_stow() {
         advance_draw();
         if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
     }
+    if (draw_slung_weapon()) return;
     start_quick();
 }
 bool queue_shallow(const Record& record,uint32_t depth) {
@@ -1526,10 +1583,13 @@ void request_holster() {
     }
     // The duffel is checked first; a visible parachute is only the fallback.
     const bool parachute=quick.parachutes==1;
-    if (zero_guid(quick.parent) && !parachute) {
+    // The completed search found no bag at all: sling instead of refusing. A bag
+    // that exists but fails validation is still refused below.
+    const bool sling=settings.sling_without_bag && !parachute && !quick.matches && !quick.parachutes;
+    if (!sling && zero_guid(quick.parent) && !parachute) {
         stop_quick("[CarryAll] Stow refused: expected bag container not found"); return;
     }
-    if (!quick.matches && !parachute) {
+    if (!sling && !quick.matches && !parachute) {
         stop_quick(settings.parachute_backpack?
             "[CarryAll] Stow refused: controlled-character bag container empty and no visible parachute":
             "[CarryAll] Stow refused: controlled-character bag container empty"); return;
@@ -1546,8 +1606,11 @@ void request_holster() {
     if (!target_held(quick.lo,quick.hi,quick.target)) {
         stop_quick("[CarryAll] Stow refused: target not in hands or attachment probe unavailable"); return;
     }
+    if (sling && vehicle_state(quick.lo,quick.hi)!=VehicleState::OnFoot) {
+        stop_quick("[CarryAll] Sling refused: not on foot"); return;
+    }
     BagObservation observed{};
-    auto status=quick.matches?bag_status(quick.inventory,quick.parent,bag,&observed):BagStatus::Empty;
+    auto status=sling?BagStatus::Present:quick.matches?bag_status(quick.inventory,quick.parent,bag,&observed):BagStatus::Empty;
     if (observed.container_read)
         log(("[CarryAll] Verified-path container: "+describe_record(observed.container)).c_str());
     for (uint32_t i=0;i<observed.observed_count;++i)
@@ -1577,6 +1640,11 @@ void request_holster() {
     if (!invoke("WEAPON::SET_CURRENT_PED_WEAPON",
         {quick.lo,quick.hi,static_cast<uint32_t>(unarmed),force,0,0,0,4},call)) {
         stop_quick("[CarryAll] Holster request failed"); return;
+    }
+    if (sling) {
+        slung={true,quick.lo,quick.hi,quick.inventory,quick.target};
+        stop_quick("[CarryAll] No bag or parachute; weapon slung visibly. Press again to draw it");
+        return;
     }
     quick.bag=bag;
     quick.phase=QuickPhase::WaitHolster;

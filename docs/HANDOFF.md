@@ -383,7 +383,11 @@ cause, not confirmed by the reporter.
 3. The trigger for Lucia's earlier slot swap is still unknown.
 4. v0.4.0 passed live on foot, through a vehicle, as both characters and when the
    pack is hidden while stowed. A partner's nearby pack is mock-tested only.
-5. Later features are listed in ROADMAP.md and each needs separate approval. Do
+5. Live-test the sling without a bag (`SlingWithoutBag`). Only a completed search
+   that finds no bag may sling; every failed check still refuses. The slung record
+   is separate from `hidden` and never grants stow. Pistols are untested: the log
+   line "Slung weapon found at point" shows where a weapon was found.
+6. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.
 

@@ -166,6 +166,7 @@ int main(){
         read_settings(legacy);assert(settings.keyboard.primary.key==VK_F1+7&&settings.keyboard.primary.alt);
     }
     settings=Settings{};
+    assert(settings.sling_without_bag);settings.sling_without_bag=false; // tested separately below
     // Non-forced holster waits for original back point and settling period.
     start_quick();for(int i=0;i<100&&quick.phase!=QuickPhase::WaitHolster;++i)advance_quick();
     assert(quick.phase==QuickPhase::WaitHolster&&!holstered&&visible);
@@ -497,6 +498,36 @@ int main(){
     mock_inventory=JASON_INVENTORY;children[6].clear();write32(records[6],0x38,0);attempt_refused();
     pack_shown(631,1);run_quick();assert(same_guid(hidden.bag,guid_at(records[631],0)));
     assert(restore_visibility());mock_inventory=LUCIA_INVENTORY;
+    // Sling: no bag at all, so the weapon goes on the back and stays visible.
+    settings.sling_without_bag=true;drop();pack_shown(630,0);pack_shown(631,0);
+    auto sling=[&](){
+        holstered=false;toggle_stow();
+        for(int i=0;i<100&&quick.phase!=QuickPhase::Idle;++i)advance_quick();
+    };
+    auto hc=holster_calls,dc=draw_calls;h=hide_calls;r=restore_calls;
+    sling();assert(slung.active&&!hidden.active&&visible&&holster_calls==hc+1);
+    holstered=true;check();assert(visible&&!hidden.active);
+    toggle_stow();assert(!slung.active&&draw_check.active&&draw_calls==dc+1&&hide_calls==h&&restore_calls==r);
+    holstered=false;draw_check.next={};advance_draw();assert(!draw_check.active);
+    // Weapon taken out normally: the next press slings again instead of drawing.
+    sling();assert(slung.active);sling();assert(slung.active&&holster_calls==hc+3&&draw_calls==dc+1);
+    // Gone from the body, ambiguous, or another character: never drawn.
+    holstered=true;point_available=false;toggle_stow();assert(!slung.active&&draw_calls==dc+1);point_available=true;
+    sling();holstered=true;duplicate_point=true;toggle_stow();assert(!slung.active&&draw_calls==dc+1);duplicate_point=false;
+    sling();holstered=true;mock_inventory=JASON_INVENTORY;toggle_stow();assert(!slung.active&&draw_calls==dc+1);
+    quick={};mock_inventory=LUCIA_INVENTORY;
+    // In a vehicle: no new sling, and an earlier one is kept until on foot.
+    in_vehicle=true;attempt_refused();in_vehicle=false;
+    sling();holstered=true;in_vehicle=true;toggle_stow();assert(slung.active&&draw_calls==dc+1);
+    in_vehicle=false;toggle_stow();assert(!slung.active&&draw_calls==dc+2);draw_check={};
+    // A bag that exists but is only in hand, or is unreadable, is still refused.
+    pickup();write32(records[5],0x24,HAND_BAG_SLOT);attempt_refused();write32(records[5],0x24,BAG_SLOT);
+    child_changes();attempt_refused();child_returns();
+    // With a bag or parachute the weapon is stowed as before.
+    run_quick();assert(!slung.active);assert(restore_visibility());
+    drop();pack_shown(630,1);run_quick();assert(!slung.active);assert(restore_visibility());pack_shown(630,0);
+    {std::istringstream off("[Gameplay]\nSlingWithoutBag=0\n");read_settings(off);}
+    assert(!settings.sling_without_bag);attempt_refused();pack_shown(630,1);
     // A hot-loaded copy releases a weapon hidden by the build it replaced.
     visible=false;hot_loaded=true;first_tick=true;on_tick(nullptr,0);assert(visible);
     visible=false;hot_loaded=false;first_tick=true;on_tick(nullptr,0);assert(!visible);visible=true;
@@ -515,5 +546,5 @@ int main(){
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack, visible sling\n";
 }
