@@ -18,7 +18,7 @@
 
 ## Planned
 
-- [ ] v0.4.0: stow with a visible parachute pack worn, as a backpack option
+- [x] v0.4.0: stow with a visible parachute pack worn, as a backpack option
       (player request). Detection should be read-only, with an INI switch.
       Working live except after leaving a vehicle; fix pending live test.
 - [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs

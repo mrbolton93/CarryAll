@@ -31,6 +31,7 @@ version; later entries record the results.
 - Live-tested on Larp More Better: the weapon stayed stowed through a vehicle ride
   and could be stowed again afterwards with the flag still off (flag=0 prop=2). A
   hidden parachute was refused (flag=0 prop=0). No crash in that session.
+  Hiding the pack while stowed and the second character passed on the same build.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
   VISE makes the back weapon visible once, because a reload forgets a stow.
 

@@ -381,9 +381,8 @@ cause, not confirmed by the reporter.
 2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
    while stowed, trunk-only bags on v0.3.7, and other runners.
 3. The trigger for Lucia's earlier slot swap is still unknown.
-4. v0.4.0 passed live on foot and through a vehicle. Not repeated on the final
-   build: the second character, and hiding the pack while stowed. Both passed on
-   the first v0.4.0 build. A partner's nearby pack is covered by mock tests only.
+4. v0.4.0 passed live on foot, through a vehicle, as both characters and when the
+   pack is hidden while stowed. A partner's nearby pack is mock-tested only.
 5. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.
