@@ -20,6 +20,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <string>
 #include <unordered_set>
 #include <unordered_map>
@@ -148,7 +149,7 @@ fs::path snapshot_directory() {
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
 constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.4.0 - edit the INI beside CarryAll.asi with the game closed.
-; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, EmptyHandDraw and ResumeAfterVehicle).
+; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
 RetrieveMode=0
@@ -160,8 +161,10 @@ RetrieveAnimation=1
 ParachuteAsBackpack=1
 ; SlingWithoutBag: 1 = With no duffel or parachute, sling the weapon visibly.
 SlingWithoutBag=1
-; EmptyHandDraw: with empty hands, the button draws the off-hand long gun, then
-; the one on your back, then the pistol. 0 = Off (only draws what it put away).
+; EmptyHandDraw: which weapon the button draws when your hands are empty.
+;   0 = Off, only draw what the button put away.
+;   1 = Off-hand long gun, primary pistol, back long gun, secondary pistol.
+;   2 = Off-hand long gun, back long gun, primary pistol, secondary pistol.
 EmptyHandDraw=1
 ResumeAfterVehicle=1
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
@@ -238,7 +241,8 @@ struct Settings {
     Hotkey snapshot{'K',true,true,false,"Ctrl+Shift+K"};
     Hotkey cancel{'L',true,true,false,"Ctrl+Shift+L"};
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
-    bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, empty_hand_draw=true;
+    bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true;
+    int empty_hand_draw=1; // 0 = off, 1 = pistol before back, 2 = back before pistol
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -537,7 +541,7 @@ void read_settings(std::istream& input) {
             else if (key=="RESUMEAFTERVEHICLE") valid=parse_bool(value,settings.resume_after_vehicle);
             else if (key=="PARACHUTEASBACKPACK") valid=parse_bool(value,settings.parachute_backpack);
             else if (key=="SLINGWITHOUTBAG") valid=parse_bool(value,settings.sling_without_bag);
-            else if (key=="EMPTYHANDDRAW") valid=parse_bool(value,settings.empty_hand_draw);
+            else if (key=="EMPTYHANDDRAW") valid=parse_int(value,settings.empty_hand_draw,0,2);
             else if (key=="VISIBILITYCHECKMS")
                 valid=parse_int(value,settings.visibility_check_ms,50,1000);
             else if (key=="HOLSTERTIMEOUTMS")
@@ -627,7 +631,7 @@ void log_bindings() {
         " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)+
         " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)+
         " | SlingWithoutBag="+std::to_string(settings.sling_without_bag?1:0)+
-        " | EmptyHandDraw="+std::to_string(settings.empty_hand_draw?1:0)).c_str());
+        " | EmptyHandDraw="+std::to_string(settings.empty_hand_draw)).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -1526,24 +1530,36 @@ bool draw_slung_weapon() {
     request_draw(lo,hi,id,original.weapon);
     return true;
 }
-// Body points seen live: 10 = second long gun (off hand), 9 = back, 2 = pistol.
-// The order is the maintainer's choice. Point 3 also held an unidentified weapon,
-// so it is left to the weapon wheel.
-constexpr uint32_t EMPTY_HAND_ORDER[]{10,PROVEN_BACK_POINT,2};
+// Body points seen live: 9 = back, 10 = second long gun, 2 = primary pistol,
+// 3 = secondary pistol. Point 1 is the second hand: a weapon there while nothing
+// is selected can only be an off-hand one. Which point the visible off-hand gun
+// uses is not settled yet, so both 1 and 10 come first and every press logs all.
+constexpr uint32_t PISTOL_FIRST[]{1,10,2,PROVEN_BACK_POINT,3};
+constexpr uint32_t BACK_FIRST[]{1,10,PROVEN_BACK_POINT,2,3};
 bool draw_from_body() {
-    if (!settings.empty_hand_draw) return false;
+    if (settings.empty_hand_draw==0) return false;
     uint64_t lo{},hi{};uint32_t id{};
     Guid held{};
     if (!get_player_inventory(lo,hi,id) || get_weapon_guid(lo,hi,held)) return false;
     if (vehicle_state(lo,hi)!=VehicleState::OnFoot) return false;
-    for (const uint32_t point:EMPTY_HAND_ORDER) {
+    // Look once at every point, so that the choice and the log always agree.
+    std::map<uint32_t,Guid> carried;
+    std::string seen;
+    for (uint32_t point=0;point<=20;++point) {
         Guid weapon{};
         Record item{};
         if (weapon_at(lo,hi,point,weapon)!=Probe::Found ||
-            !read_item(id,weapon,item) || !same_guid(guid_at(item,0),weapon) ||
-            hands_state(lo,hi,weapon)!=Hands::Clear) continue;
+            !read_item(id,weapon,item) || !same_guid(guid_at(item,0),weapon)) continue;
+        carried[point]=weapon;
+        seen+=" "+std::to_string(point)+"="+hex32(u32(item.bytes.data()+0x10));
+    }
+    log(("[CarryAll] Empty hands; carried weapons (point=type):"+seen).c_str());
+    for (const uint32_t point:settings.empty_hand_draw==1?PISTOL_FIRST:BACK_FIRST) {
+        const auto match=carried.find(point);
+        if (match==carried.end()) continue;
         log(("[CarryAll] Empty hands: drawing weapon at point "+std::to_string(point)).c_str());
-        request_draw(lo,hi,id,weapon);
+        slung={};
+        request_draw(lo,hi,id,match->second);
         return true;
     }
     return false;
@@ -1557,7 +1573,7 @@ void toggle_stow() {
         advance_draw();
         if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
     }
-    if (draw_slung_weapon() || draw_from_body()) return;
+    if (draw_from_body() || draw_slung_weapon()) return;
     start_quick();
 }
 bool queue_shallow(const Record& record,uint32_t depth) {

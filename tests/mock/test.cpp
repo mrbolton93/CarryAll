@@ -14,7 +14,7 @@ static bool restore_failure=false,draw_success=true,pad_connected=true;
 // Worn parachute prop: present near the player and attached to the player.
 static bool prop_near=false,prop_attached=true;
 static uint64_t prop_model=PARACHUTE_MODEL;
-static uint32_t offhand=0,pistol=0,expected_draw=3; // extra weapons at points 10 and 2
+static uint32_t offhand=0,offhand_point=10,pistol=0,second_pistol=0,expected_draw=3;
 static uint32_t mock_inventory=LUCIA_INVENTORY;
 static unsigned holster_calls=0,draw_calls=0,hide_calls=0,restore_calls=0,child_reads=0;
 static XINPUT_STATE mock_pad{};
@@ -54,8 +54,9 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         ++child_reads;auto& list=children[recid(a[1])];
         if(a[2]>=list.size())c->returns[0]=0;else std::memcpy(reinterpret_cast<void*>(a[3]),records.at(list[a[2]]).bytes.data(),128);
     }else if(n=="WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"){
-        if(a[3]==10&&offhand)putguid(a[2],offhand);
+        if(a[3]==offhand_point&&offhand)putguid(a[2],offhand);
         else if(a[3]==2&&pistol)putguid(a[2],pistol);
+        else if(a[3]==3&&second_pistol)putguid(a[2],second_pistol);
         else if((!holstered&&a[3]==0)||(holstered&&((a[3]==9&&point_available)||(a[3]==10&&duplicate_point))))putguid(a[2],3);else c->returns[0]=0;
     }else if(n=="WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH")c->returns[0]=0x5595784f;
     else if(n=="WEAPON::SET_CURRENT_PED_WEAPON"){
@@ -502,7 +503,7 @@ int main(){
     pack_shown(631,1);run_quick();assert(same_guid(hidden.bag,guid_at(records[631],0)));
     assert(restore_visibility());mock_inventory=LUCIA_INVENTORY;
     // Sling: no bag at all, so the weapon goes on the back and stays visible.
-    assert(settings.empty_hand_draw);settings.empty_hand_draw=false; // tested separately below
+    assert(settings.empty_hand_draw==1);settings.empty_hand_draw=0; // tested separately below
     settings.sling_without_bag=true;drop();pack_shown(630,0);pack_shown(631,0);
     auto sling=[&](){
         holstered=false;toggle_stow();
@@ -532,22 +533,28 @@ int main(){
     drop();pack_shown(630,1);run_quick();assert(!slung.active);assert(restore_visibility());pack_shown(630,0);
     {std::istringstream off("[Gameplay]\nSlingWithoutBag=0\n");read_settings(off);}
     assert(!settings.sling_without_bag);attempt_refused();pack_shown(630,1);
-    // Empty hands: off-hand long gun, then the back, then the pistol.
-    settings.empty_hand_draw=true;settings.sling_without_bag=true;pack_shown(630,0);
+    // Empty hands: off-hand long gun, primary pistol, back, secondary pistol.
+    settings.empty_hand_draw=1;settings.sling_without_bag=true;pack_shown(630,0);
     add(640,2,0x298d4e30,0x7a78c04d);add(641,2,0x9fcad864,0x7a78c04d);offhand=640;pistol=641;holstered=true;
     auto press_draws=[&](uint32_t weapon){
         const auto draws=draw_calls,holsters=holster_calls;expected_draw=weapon?weapon:3;draw_check={};toggle_stow();
         assert(draw_calls==draws+(weapon?1u:0u)&&holster_calls==holsters&&visible&&!hidden.active);
         quick={};draw_check={};expected_draw=3;
     };
-    press_draws(640);offhand=0;press_draws(3);point_available=false;press_draws(641);
-    pistol=0;press_draws(0);pistol=641;in_vehicle=true;press_draws(0);in_vehicle=false;
-    point_available=true;offhand=640;settings.empty_hand_draw=false;press_draws(0);
-    {std::istringstream on("[Gameplay]\nEmptyHandDraw=1\n");read_settings(on);}assert(settings.empty_hand_draw);
-    // A weapon in the hands is still slung, and that one is drawn next.
-    offhand=0;sling();assert(slung.active);holstered=true;pistol=641;press_draws(3);
+    add(642,2,0x63701876,0x7a78c04d);second_pistol=642;
+    press_draws(640);offhand_point=1;press_draws(640);offhand_point=10;
+    assert(read_text(local_log_path).find("(point=type): 1=298D4E30 2=9FCAD864 3=63701876 9=298D4E30")!=std::string::npos);
+    offhand=0;press_draws(641);pistol=0;press_draws(3);point_available=false;press_draws(642);
+    second_pistol=0;press_draws(0);pistol=641;in_vehicle=true;press_draws(0);in_vehicle=false;point_available=true;
+    // Mode 2 prefers the back long gun; the off hand is still first.
+    {std::istringstream two("[Gameplay]\nEmptyHandDraw=2\n");read_settings(two);}assert(settings.empty_hand_draw==2);
+    press_draws(3);offhand=640;press_draws(640);
+    // A slung weapon does not come before the off hand, except with the setting off.
+    sling();assert(slung.active);holstered=true;press_draws(640);assert(!slung.active);
+    settings.empty_hand_draw=0;press_draws(0);offhand=0;
+    sling();holstered=true;press_draws(3);settings.empty_hand_draw=1;
     // With a pack, a stowed weapon is still retrieved first.
-    pack_shown(630,1);pistol=0;run_quick();toggle_stow();assert(!hidden.active&&draw_check.active);draw_check={};
+    pack_shown(630,1);offhand=640;pistol=641;offhand_point=1;run_quick();toggle_stow();assert(!hidden.active&&draw_check.active);draw_check={};offhand=pistol=0;
     settings.sling_without_bag=false;
     // A hot-loaded copy releases a weapon hidden by the build it replaced.
     visible=false;hot_loaded=true;first_tick=true;on_tick(nullptr,0);assert(visible);

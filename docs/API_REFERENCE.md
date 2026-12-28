@@ -176,8 +176,8 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
   local reference caller test_custom_weapon_mod.luau. It matched the on-screen full
   magazine for three holstered guns, including a pistol with 17 instead of 15.
   GET_MAX_AMMO_IN_CLIP (h,u32->i32) returned the same values.
-- Attach points seen live: 2 = pistol, 9 = back long gun, 10 = second long gun
-  (likely what the player sees as the off hand), 3 = an unidentified weapon.
+- Attach points seen live: 2 = primary pistol, 3 = secondary pistol, 9 = back long
+  gun, 10 = second long gun. Which point the visible off-hand gun uses is open.
 - Do not call VISE::_POOL_SNAPSHOT or _POOL_SNAPSHOT_AT from CarryAll: a live
   stow crashed inside that VISE call. ENTITY::IS_ENTITY_VISIBLE is also not used,
   because no local script confirms its signature.
