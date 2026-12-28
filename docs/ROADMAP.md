@@ -16,14 +16,30 @@
 - [ ] Confirm with the reporter of issue 1 that the new version works.
 - [ ] Test on runners other than Larp More Better.
 
+## Planned
+
+- [ ] v0.4.0: stow with a visible parachute pack worn, as a backpack option
+      (player request). Detection should be read-only, with an INI switch. Still
+      to find: how the game records a worn and a hidden parachute, and whether it
+      can be worn with a long gun or a duffel.
+- [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs
+      separate approval, because it adds an item. Still to find: whether the
+      game keeps an empty bag. Test on a backup save.
+
+## Ideas, in suggested order
+
+- [ ] On-screen message when a stow is refused.
+- [ ] Stow both long guns instead of one.
+- [ ] Optional auto-stow when a long gun is put away with a bag worn. Off by
+      default.
+
 ## Later, each needing separate approval
 
 - [ ] Native duffel storage for longarms, if the game's own item moves allow it
       without deleting or recreating the weapon. Direct moves need an object
       managed by the script VM. Verify identity, ammo and a full round trip.
 - [ ] Gear wheel integration for the bag.
-- [ ] Smaller backpacks with lower loot capacity (the parachute model is only
-      a hypothesis).
+- [ ] Custom backpack models, or bags with their own loot capacity.
 - [ ] Prevent overlapping worn bags.
 - [ ] Partner handoff and access to stored weapons.
 
