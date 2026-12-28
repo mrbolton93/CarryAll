@@ -244,7 +244,7 @@ reintroduce a hash allowlist.
 v0.4.0 parachute: only if no back duffel verifies. Exactly one controlled-branch
 record 02874CE7 / C4DE1C03 with equipped byte 1, or the pack's exact prop
 model attached to the player; the stow is bound to that GUID. The prop
-check is unproven live. The weapon attach point lookup was tried and ruled out.
+check was confirmed live after a vehicle exit. The weapon attach point lookup was tried and ruled out.
 Per-tick revalidation chooses by slot, not enumeration order. A replacement
 bag does not automatically inherit stow. No new native signature or settings.
 The developer documentation should not claim true firearm storage.
@@ -381,8 +381,9 @@ cause, not confirmed by the reporter.
 2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
    while stowed, trunk-only bags on v0.3.7, and other runners.
 3. The trigger for Lucia's earlier slot swap is still unknown.
-4. Retest v0.4.0 after a vehicle exit, and that a hidden pack is still refused.
-   Read the "Parachute probe" log lines before relying on the prop check.
+4. v0.4.0 passed live on foot and through a vehicle. Not repeated on the final
+   build: the second character, and hiding the pack while stowed. Both passed on
+   the first v0.4.0 build. A partner's nearby pack is covered by mock tests only.
 5. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.

@@ -164,8 +164,9 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
   points 0 to 20, and PED::GET_PED_PARACHUTE_STATE returns -1, shown or not.
 - Community save notes name the prop `prop_am_player_parachute_ram_bag_01a`
   (https://github.com/NotHGM/save-garage/blob/main/docs/outfit-notes.md). Object
-  models use 64-bit MurmurHash3 names, here C5A1B1AAD79B45B7. Unproven until a
-  live "Parachute probe" line shows prop=2 while the pack is worn.
+  models use 64-bit MurmurHash3 names, here C5A1B1AAD79B45B7. Confirmed live:
+  attached while worn, also after a vehicle exit (flag=0 prop=2), and not found
+  once the pack was hidden (flag=0 prop=0).
 - Calls used, all read-only: ENTITY::GET_ENTITY_COORDS (h,b->v3),
   OBJECT::GET_CLOSEST_OBJECT_OF_TYPE (v3,f32,u64,u64,b->h),
   ENTITY::GET_ENTITY_MODEL (h->u64), ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY

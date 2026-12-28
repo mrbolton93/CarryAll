@@ -22,12 +22,15 @@ version; later entries record the results.
   flag about 2 s before the exit completes and leaves it off.
 - First fix failed live: the game reports no weapon attach point and no parachute
   state for the pack, even while it is shown. Both checks were removed.
-- Second fix, not yet live-tested: when the flag is off, accept the parachute's
+- Second fix: when the flag is off, accept the parachute's
   own prop if that exact model is attached to the character. The
   stow is also kept through a confirmed vehicle ride and the bounded exit wait.
   The log records the flag and prop state for each stow request and change.
 - Removed a debug listing of nearby objects: calling VISE's object list from the
   plugin crashed the game on the first stow, before the prop check could run.
+- Live-tested on Larp More Better: the weapon stayed stowed through a vehicle ride
+  and could be stowed again afterwards with the flag still off (flag=0 prop=2). A
+  hidden parachute was refused (flag=0 prop=0). No crash in that session.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
   VISE makes the back weapon visible once, because a reload forgets a stow.
 
