@@ -178,7 +178,7 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
   GET_MAX_AMMO_IN_CLIP (h,u32->i32) returned the same values.
 - Attach points, confirmed live and in VISE's published table: 2 = primary pistol,
   3 = secondary pistol, 9 = back long gun, 10 = off-hand long gun. Valid: 0 to 17.
-- Crouch height, live test pending: ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME
+- Crouch height, confirmed live: ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME
   (h,u32->i32) and ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE (h,i32->v3), both from
   VISE's body_rig.luau. PED::IS_PED_DUCKING is publicly reported to return 0.
 - Do not call VISE::_POOL_SNAPSHOT or _POOL_SNAPSHOT_AT from CarryAll: a live

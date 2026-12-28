@@ -387,8 +387,8 @@ cause, not confirmed by the reporter.
    that finds no bag may sling; every failed check still refuses. The slung record
    is separate from `hidden` and never grants stow. Pistols are untested: the log
    line "Slung weapon found at point" shows where a weapon was found.
-6. Live-test `EmptyHandDraw` by stance. Read the "Empty hands; height=" log lines and
-   set CROUCH_HEIGHT between the standing and crouched values, including walking.
+6. Dynamic drawing (`DynamicDrawing`) passed live as Jason. Not logged as Lucia, whose
+   heights may differ; read the "Dynamic drawing; height=" lines if stance looks wrong.
 7. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.

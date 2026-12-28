@@ -510,7 +510,7 @@ int main(){
     pack_shown(631,1);run_quick();assert(same_guid(hidden.bag,guid_at(records[631],0)));
     assert(restore_visibility());mock_inventory=LUCIA_INVENTORY;
     // Sling: no bag at all, so the weapon goes on the back and stays visible.
-    assert(settings.empty_hand_draw);settings.empty_hand_draw=false; // tested separately below
+    assert(settings.dynamic_drawing);settings.dynamic_drawing=false; // tested separately below
     settings.sling_without_bag=true;drop();pack_shown(630,0);pack_shown(631,0);
     auto sling=[&](){
         holstered=false;toggle_stow();
@@ -541,7 +541,7 @@ int main(){
     {std::istringstream off("[Gameplay]\nSlingWithoutBag=0\n");read_settings(off);}
     assert(!settings.sling_without_bag);attempt_refused();pack_shown(630,1);
     // Empty hands: the off hand first, then by stance and a duffel in the hand.
-    settings.empty_hand_draw=true;settings.sling_without_bag=true;pack_shown(630,0);
+    settings.dynamic_drawing=true;settings.sling_without_bag=true;pack_shown(630,0);
     add(640,2,0x298d4e30,0x7a78c04d);add(641,2,0x9fcad864,0x7a78c04d);add(642,2,0x63701876,0x7a78c04d);
     offhand=640;pistol=641;second_pistol=642;holstered=true;
     auto press_draws=[&](uint32_t weapon){
@@ -554,7 +554,7 @@ int main(){
     // The first press finds the bag container over several ticks; later ones do not.
     bag_container={};press_draws(640);assert(same_guid(bag_container.guid,guid_at(records[4],0)));
     {const auto draws=draw_calls;expected_draw=640;toggle_stow();assert(draw_calls==draws+1);draw_check={};}
-    head_height=0.9f;press_draws(640);offhand=0;          // crouched
+    head_height=0.95f;press_draws(640);offhand=0;          // crouched
     press_draws(641);head_height=1.4f;press_draws(3);      // crouched, standing
     head_height=-1;press_draws(3);head_height=1.4f;        // unknown stance = standing
     assert(read_text(local_log_path).find("crouched=0 duffelInHand=0 carried (point=type): 2=9FCAD864 3=63701876 9=298D4E30")!=std::string::npos);
@@ -568,9 +568,9 @@ int main(){
     // Fallbacks, vehicle and the setting.
     point_available=false;press_draws(641);pistol=0;press_draws(642);second_pistol=0;press_draws(0);
     pistol=641;in_vehicle=true;press_draws(0);in_vehicle=false;point_available=true;
-    settings.empty_hand_draw=false;press_draws(0);
+    settings.dynamic_drawing=false;press_draws(0);
     sling();assert(slung.active);holstered=true;press_draws(3);
-    {std::istringstream on("[Gameplay]\nEmptyHandDraw=1\n");read_settings(on);}assert(settings.empty_hand_draw);
+    {std::istringstream on("[Gameplay]\nDynamicDrawing=1\n");read_settings(on);}assert(settings.dynamic_drawing);
     offhand=640;sling();assert(slung.active);holstered=true;press_draws(640);assert(!slung.active);
     pad_connected=true;pad_next_scan={};mock_pad={};on_tick(nullptr,0);
     // With a pack, a stowed weapon is still retrieved first.
@@ -594,5 +594,5 @@ int main(){
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack, visible sling, empty-hand draw order\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack, visible sling, dynamic drawing\n";
 }

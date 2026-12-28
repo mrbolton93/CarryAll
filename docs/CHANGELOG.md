@@ -37,13 +37,16 @@ version; later entries record the results.
   New `SlingWithoutBag` setting, on by default. Live-tested on Larp More Better.
   It uses the existing holster and draw calls and never changes visibility. A bag
   that is only in hand, unreadable or ambiguous is still refused. On foot only.
-- With empty hands, the button now draws a carried weapon (`EmptyHandDraw`, on by
-  default). An off-hand long gun is always first. Standing: back long gun, then
-  pistol. Crouched or with a duffel in the off hand: pistol, then back long gun.
-  Maintainer request; earlier fixed orders were live-tested and replaced.
+- Dynamic drawing: with empty hands, the button draws a carried weapon. An off-hand
+  long gun is always first. Standing: back long gun, then pistol. Crouched or with a
+  duffel in the off hand: pistol, then back long gun. Maintainer request. New
+  `DynamicDrawing` setting, on by default; 0 turns it off.
 - Crouching is read from the height of the head above the feet, because no working
-  crouch flag is known for this build. The 1.15 m limit is an estimate; each press
-  logs the measured height. Mock-tested; live test pending.
+  crouch flag is known for this build. Measured 0.92 to 0.95 m crouched and 1.58 to
+  1.59 m standing (one character); the limit is 1.25 m.
+- Live-tested on Larp More Better: standing, crouched, duffel in the off hand, and an
+  off-hand long gun while crouched all drew the intended weapon. The limit was
+  1.15 m in that build. Not logged for the second character.
 - Choosing by ammo percentage was measured but not used: loaded rounds and
   magazine size read correctly for holstered weapons and matched the screen.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by

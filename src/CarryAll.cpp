@@ -149,7 +149,7 @@ fs::path snapshot_directory() {
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
 constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.4.0 - edit the INI beside CarryAll.asi with the game closed.
-; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, EmptyHandDraw and ResumeAfterVehicle).
+; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, DynamicDrawing and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
 RetrieveMode=0
@@ -161,11 +161,11 @@ RetrieveAnimation=1
 ParachuteAsBackpack=1
 ; SlingWithoutBag: 1 = With no duffel or parachute, sling the weapon visibly.
 SlingWithoutBag=1
-; EmptyHandDraw: 1 = With empty hands, the button draws a weapon you carry.
+; DynamicDrawing: 1 = With empty hands, the button draws a weapon you carry.
 ; An off-hand long gun is always first. Standing: back long gun, then pistol.
 ; Crouched or with a duffel in the off hand: pistol, then back long gun.
 ; 0 = Off, only draw what the button put away.
-EmptyHandDraw=1
+DynamicDrawing=1
 ResumeAfterVehicle=1
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
 VisibilityCheckMs=250
@@ -241,7 +241,7 @@ struct Settings {
     Hotkey snapshot{'K',true,true,false,"Ctrl+Shift+K"};
     Hotkey cancel{'L',true,true,false,"Ctrl+Shift+L"};
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
-    bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, empty_hand_draw=true;
+    bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, dynamic_drawing=true;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -540,7 +540,7 @@ void read_settings(std::istream& input) {
             else if (key=="RESUMEAFTERVEHICLE") valid=parse_bool(value,settings.resume_after_vehicle);
             else if (key=="PARACHUTEASBACKPACK") valid=parse_bool(value,settings.parachute_backpack);
             else if (key=="SLINGWITHOUTBAG") valid=parse_bool(value,settings.sling_without_bag);
-            else if (key=="EMPTYHANDDRAW") valid=parse_bool(value,settings.empty_hand_draw);
+            else if (key=="DYNAMICDRAWING") valid=parse_bool(value,settings.dynamic_drawing);
             else if (key=="VISIBILITYCHECKMS")
                 valid=parse_int(value,settings.visibility_check_ms,50,1000);
             else if (key=="HOLSTERTIMEOUTMS")
@@ -630,7 +630,7 @@ void log_bindings() {
         " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)+
         " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)+
         " | SlingWithoutBag="+std::to_string(settings.sling_without_bag?1:0)+
-        " | EmptyHandDraw="+std::to_string(settings.empty_hand_draw?1:0)).c_str());
+        " | DynamicDrawing="+std::to_string(settings.dynamic_drawing?1:0)).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -1429,7 +1429,7 @@ struct Quick {
     std::unordered_set<std::string> seen, ancestors;
     std::deque<Pending> queue;
     std::chrono::steady_clock::time_point next{}, deadline{}, stable_since{};
-    bool finding_container{}; // empty-hand draw: only locate the bag container
+    bool finding_container{}; // dynamic drawing: only locate the bag container
 };
 Quick quick;
 constexpr uint32_t MAX_QUICK_PROBES=1024;
@@ -1561,16 +1561,16 @@ float body_height(uint64_t lo,uint64_t hi) {
     const float height=head-(left+right)/2;
     return ok && height>0 && height<3?height:-1.0f;
 }
-// Standing is about 1.4 m in VISE's notes. No working crouch flag is known for this
-// build (IS_PED_DUCKING is reported to return 0), so use a measured height.
-constexpr float CROUCH_HEIGHT=1.15f;
+// Measured live: 0.92 to 0.95 m crouched, 1.58 to 1.59 m standing. No working crouch
+// flag is known for this build (IS_PED_DUCKING is reported to return 0).
+constexpr float CROUCH_HEIGHT=1.25f; // about halfway between
 
 // Weapon attach points from VISE's published table: 9 = back long gun,
 // 10 = second long gun (off hand), 2 = primary pistol, 3 = secondary pistol.
 constexpr uint32_t BACK_FIRST[]{10,PROVEN_BACK_POINT,2,3};
 constexpr uint32_t PISTOL_FIRST[]{10,2,PROVEN_BACK_POINT,3};
 bool draw_from_body(bool searched) {
-    if (!settings.empty_hand_draw) return false;
+    if (!settings.dynamic_drawing) return false;
     uint64_t lo{},hi{};uint32_t id{};
     Guid held{};
     if (!get_player_inventory(lo,hi,id) || get_weapon_guid(lo,hi,held)) return false;
@@ -1608,12 +1608,12 @@ bool draw_from_body(bool searched) {
     const bool duffel_in_hand=!zero_guid(bags.hand);
     const float height=body_height(lo,hi);
     const bool crouched=height>0 && height<CROUCH_HEIGHT; // unknown counts as standing
-    log(("[CarryAll] Empty hands; height="+std::to_string(height)+" crouched="+std::to_string(crouched)+
+    log(("[CarryAll] Dynamic drawing; height="+std::to_string(height)+" crouched="+std::to_string(crouched)+
         " duffelInHand="+std::to_string(duffel_in_hand)+" carried (point=type):"+seen).c_str());
     for (const uint32_t point:crouched || duffel_in_hand?PISTOL_FIRST:BACK_FIRST) {
         const auto match=carried.find(point);
         if (match==carried.end()) continue;
-        log(("[CarryAll] Empty hands: drawing weapon at point "+std::to_string(point)).c_str());
+        log(("[CarryAll] Dynamic drawing: drawing weapon at point "+std::to_string(point)).c_str());
         slung={};
         request_draw(lo,hi,id,match->second);
         return true;
