@@ -3,7 +3,7 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
-## v0.4.0 — parachute as a backpack, sling and dynamic drawing (not released)
+## v0.4.0 — parachute as a backpack, sling and dynamic drawing
 
 - A visible parachute now allows stowing, using the same button as a duffel. A
   duffel on the back is used first if both are worn. Player request.
