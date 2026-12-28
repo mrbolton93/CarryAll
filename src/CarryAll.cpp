@@ -728,9 +728,7 @@ bool read_child(uint32_t id, const Guid& parent, uint32_t index, Record& rec) {
                   result) && result != 0;
 }
 
-void log_attached_objects();
 void inspect_player() {
-    log_attached_objects();
     uint64_t lo{}, hi{}, result{};
     uint32_t inventory{};
     char message[256]{};
@@ -983,7 +981,7 @@ bool attached_to(uint64_t object_lo,uint64_t object_hi,uint64_t lo,uint64_t hi) 
     return scalar("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY",{object_lo,object_hi,lo,hi},result) &&
         static_cast<uint8_t>(result)!=0;
 }
-enum PackProp { PackNotFound=0, PackNotAttached=1, PackInvisible=2, PackAttached=3 };
+enum PackProp { PackNotFound=0, PackNotAttached=1, PackAttached=2 };
 int parachute_prop(uint64_t lo,uint64_t hi) {
     vise_native_ctx_v1 position{},found{};
     if (!invoke("ENTITY::GET_ENTITY_COORDS",{lo,hi,1},position) || position.return_count<2)
@@ -1000,10 +998,7 @@ int parachute_prop(uint64_t lo,uint64_t hi) {
         if ((!object_lo && !object_hi) ||
             !scalar("ENTITY::DOES_ENTITY_EXIST",{object_lo,object_hi},result) || !static_cast<uint8_t>(result) ||
             !scalar("ENTITY::GET_ENTITY_MODEL",{object_lo,object_hi},result) || result!=PARACHUTE_MODEL) continue;
-        int state=PackNotAttached;
-        if (attached_to(object_lo,object_hi,lo,hi))
-            state=scalar("ENTITY::IS_ENTITY_VISIBLE",{object_lo,object_hi},result) &&
-                static_cast<uint8_t>(result)?PackAttached:PackInvisible;
+        const int state=attached_to(object_lo,object_hi,lo,hi)?PackAttached:PackNotAttached;
         best=(std::max)(best,state);
     }
     return best;
@@ -1020,31 +1015,10 @@ bool parachute_shown(uint32_t inventory,const Record& record) {
     }
     if (flag!=last_pack_flag || prop!=last_pack_prop) {
         log(("[CarryAll] Parachute probe: flag="+std::to_string(flag)+" prop="+std::to_string(prop)+
-            " (0 not found, 1 not attached, 2 invisible, 3 worn)").c_str());
+            " (0 not found, 1 not attached, 2 worn)").c_str());
         last_pack_flag=flag;last_pack_prop=prop;
     }
     return flag==1 || prop==PackAttached;
-}
-// Developer aid: names the models attached to the character. Uses VISE's own
-// read-only object list, so it is skipped when the host does not provide it.
-void log_attached_objects() {
-    uint64_t lo{},hi{},count{};uint32_t id{};
-    if (!get_player_inventory(lo,hi,id) || !scalar("VISE::_POOL_SNAPSHOT",{2},count)) return;
-    const uint32_t total=(std::min)(static_cast<uint32_t>(count),4096u);
-    uint32_t shown=0;
-    for (uint32_t i=0;i<total && shown<16;++i) {
-        vise_native_ctx_v1 object{};
-        if (!invoke("VISE::_POOL_SNAPSHOT_AT",{2,i},object) || object.return_count<2) continue;
-        if ((!object.returns[0] && !object.returns[1]) ||
-            !attached_to(object.returns[0],object.returns[1],lo,hi)) continue;
-        uint64_t model{},visible{};
-        scalar("ENTITY::GET_ENTITY_MODEL",{object.returns[0],object.returns[1]},model);
-        scalar("ENTITY::IS_ENTITY_VISIBLE",{object.returns[0],object.returns[1]},visible);
-        ++shown;
-        log(("[CarryAll] Attached object: model="+hex32(static_cast<uint32_t>(model>>32))+
-            hex32(static_cast<uint32_t>(model))+" visible="+std::to_string(static_cast<uint8_t>(visible))).c_str());
-    }
-    log(("[CarryAll] Attached objects: "+std::to_string(shown)+" of "+std::to_string(total)+" checked").c_str());
 }
 bool set_visible(uint64_t lo,uint64_t hi,uint32_t point,bool visible) {
     vise_native_ctx_v1 c{};
@@ -1471,7 +1445,6 @@ void start_quick() {
     prepared={};
     quick={};
     last_pack_flag=last_pack_prop=-1; // log the probe for every stow request
-    if (hot_loaded) log_attached_objects();
     quick.phase=QuickPhase::Ascend;
     quick.inventory=id; quick.lo=lo; quick.hi=hi;
     quick.target=target; quick.root=item;

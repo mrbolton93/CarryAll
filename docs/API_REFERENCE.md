@@ -165,9 +165,11 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
 - Community save notes name the prop `prop_am_player_parachute_ram_bag_01a`
   (https://github.com/NotHGM/save-garage/blob/main/docs/outfit-notes.md). Object
   models use 64-bit MurmurHash3 names, here C5A1B1AAD79B45B7. Unproven until a
-  live "Parachute probe" line shows prop=3 while the pack is worn.
+  live "Parachute probe" line shows prop=2 while the pack is worn.
 - Calls used, all read-only: ENTITY::GET_ENTITY_COORDS (h,b->v3),
   OBJECT::GET_CLOSEST_OBJECT_OF_TYPE (v3,f32,u64,u64,b->h),
   ENTITY::GET_ENTITY_MODEL (h->u64), ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY
   (h,h->b); these signatures come from VISE's body_prop.luau.
-  ENTITY::IS_ENTITY_VISIBLE (h->b) is assumed; no local script uses it.
+- Do not call VISE::_POOL_SNAPSHOT or _POOL_SNAPSHOT_AT from CarryAll: a live
+  stow crashed inside that VISE call. ENTITY::IS_ENTITY_VISIBLE is also not used,
+  because no local script confirms its signature.

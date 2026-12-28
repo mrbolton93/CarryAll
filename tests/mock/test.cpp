@@ -11,8 +11,8 @@ static std::map<uint64_t,std::string> names;
 static bool holstered=false,visible=true,in_vehicle=false,point_available=true;
 static bool predicate=false,entering=false,entry_probe_available=true,duplicate_point=false;
 static bool restore_failure=false,draw_success=true,pad_connected=true;
-// Worn parachute prop: present near the player, attached to the player, visible.
-static bool prop_near=false,prop_attached=true,prop_visible=true;
+// Worn parachute prop: present near the player and attached to the player.
+static bool prop_near=false,prop_attached=true;
 static uint64_t prop_model=PARACHUTE_MODEL;
 static uint32_t mock_inventory=LUCIA_INVENTORY;
 static unsigned holster_calls=0,draw_calls=0,hide_calls=0,restore_calls=0,child_reads=0;
@@ -68,9 +68,8 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         c->return_count=2;c->returns[0]=prop_near&&a[5]==0?700:0;c->returns[1]=0;
     }else if(n=="ENTITY::GET_ENTITY_MODEL"){assert(c->arg_count==2);c->returns[0]=a[0]==700?prop_model:0x99;}
     else if(n=="ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"){assert(c->arg_count==4&&a[2]==100&&a[3]==101);c->returns[0]=a[0]==700&&prop_attached;}
-    else if(n=="ENTITY::IS_ENTITY_VISIBLE"){assert(c->arg_count==2);c->returns[0]=prop_visible;}
-    else if(n=="VISE::_POOL_SNAPSHOT"){assert(c->arg_count==1&&a[0]==2);c->returns[0]=2;}
-    else if(n=="VISE::_POOL_SNAPSHOT_AT"){assert(c->arg_count==2&&a[0]==2);c->return_count=2;c->returns[0]=699+a[1];c->returns[1]=0;}
+    // Live v0.4.0: the VISE object list crashed the game; IS_ENTITY_VISIBLE has no known signature.
+    else if(n=="ENTITY::IS_ENTITY_VISIBLE"||n.rfind("VISE::_POOL",0)==0){assert(!"unsafe native");}
     else if(n=="PED::IS_PED_IN_ANY_VEHICLE"){assert(c->arg_count==5);c->returns[0]=predicate;}
     else if(n=="PED::IS_PED_GETTING_INTO_A_VEHICLE"){assert(c->arg_count==2);if(!entry_probe_available)return VISE_ERR_NOT_SUPPORTED;c->returns[0]=entering;}
     else if(n=="PED::GET_VEHICLE_PED_IS_IN"){assert(c->arg_count==3&&a[2]==1);c->return_count=2;c->returns[0]=in_vehicle?0x1212:0;c->returns[1]=0;}
@@ -468,15 +467,12 @@ int main(){
     // A fresh stow works from the prop alone, but only the worn, visible, exact one.
     prop_near=true;run_quick();assert(same_guid(hidden.bag,guid_at(records[630],0)));assert(restore_visibility());
     prop_attached=false;attempt_refused();prop_attached=true;
-    prop_visible=false;attempt_refused();prop_visible=true;
     prop_model=0x1234;attempt_refused();prop_model=PARACHUTE_MODEL;
-    assert(read_text(local_log_path).find("Parachute probe: flag=0 prop=3")!=std::string::npos);
+    assert(read_text(local_log_path).find("Parachute probe: flag=0 prop=2")!=std::string::npos);
     // If the prop never returns after the exit, the bounded wait ends the stow.
     prop_near=false;pack_shown(630,1);run_quick();in_vehicle=true;check();pack_shown(630,0);check();
     in_vehicle=false;check();assert(!visible);
     hidden.resume_deadline=Clock::now()-std::chrono::seconds(1);check();assert(!hidden.active&&visible);
-    log_attached_objects();
-    assert(read_text(local_log_path).find("Attached object: model=C5A1B1AAD79B45B7 visible=1")!=std::string::npos);
     pack_shown(630,1);run_quick();
     // The pack moving to the partner, or its record vanishing, releases the weapon.
     write32(records[630],0x14,9);check();assert(!hidden.active&&visible);write32(records[630],0x14,2);

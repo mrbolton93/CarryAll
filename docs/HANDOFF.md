@@ -243,7 +243,7 @@ record never qualifies, whatever its hash. Bag types differ by source, so never
 reintroduce a hash allowlist.
 v0.4.0 parachute: only if no back duffel verifies. Exactly one controlled-branch
 record 02874CE7 / C4DE1C03 with equipped byte 1, or the pack's exact prop
-model attached to the player and visible; the stow is bound to that GUID. The prop
+model attached to the player; the stow is bound to that GUID. The prop
 check is unproven live. The weapon attach point lookup was tried and ruled out.
 Per-tick revalidation chooses by slot, not enumeration order. A replacement
 bag does not automatically inherit stow. No new native signature or settings.
