@@ -14,7 +14,7 @@ static bool restore_failure=false,draw_success=true,pad_connected=true;
 // Worn parachute prop: present near the player and attached to the player.
 static bool prop_near=false,prop_attached=true;
 static uint64_t prop_model=PARACHUTE_MODEL;
-static float head_height=1.4f; // above the feet; negative = bone missing
+static float head_height=1.38f; // above the feet; negative = bone missing
 static uint32_t offhand=0,pistol=0,second_pistol=0,expected_draw=3;
 static uint32_t mock_inventory=LUCIA_INVENTORY;
 static unsigned holster_calls=0,draw_calls=0,hide_calls=0,restore_calls=0,child_reads=0;
@@ -555,8 +555,8 @@ int main(){
     bag_container={};press_draws(640);assert(same_guid(bag_container.guid,guid_at(records[4],0)));
     {const auto draws=draw_calls;expected_draw=640;toggle_stow();assert(draw_calls==draws+1);draw_check={};}
     head_height=0.95f;press_draws(640);offhand=0;          // crouched
-    press_draws(641);head_height=1.4f;press_draws(3);      // crouched, standing
-    head_height=-1;press_draws(3);head_height=1.4f;        // unknown stance = standing
+    press_draws(641);head_height=1.38f;press_draws(3);      // crouched, standing
+    head_height=-1;press_draws(3);head_height=1.38f;        // unknown stance = standing
     assert(read_text(local_log_path).find("crouched=0 duffelInHand=0 carried (point=type): 2=9FCAD864 3=63701876 9=298D4E30")!=std::string::npos);
     // Duffel in the off hand: pistol first while standing. On the back: no change.
     pickup();press_draws(3);write32(records[5],0x24,HAND_BAG_SLOT);press_draws(641);

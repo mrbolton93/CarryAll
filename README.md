@@ -103,7 +103,7 @@ Restart after making changes. If a binding conflicts with the game or another mo
 
 - CarryAll currently requires a verified duffel or visible parachute worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. A parachute that is owned but hidden does not count. Any bag type worn on the back is accepted; stow is refused if the bag records are incomplete or ambiguous.
 - Stow is virtual: it changes the weapon's visibility while preserving your original inventory item. It does not create an additional weapon slot or transfer a firearm to the bag's loot inventory. It does not disable the game's wanted system.
-- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 to v0.3.7. Other runners have not been tested.
+- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 to v0.3.7. Stowing with a parachute, slinging without a bag and dynamic drawing were tested there with v0.4.0. Other runners have not been tested.
 - Custom backpacks, additional loot capacity and partner weapon handoffs are planned rather than included in this release.
 - For offline, single-player use only. No multiplayer support is claimed.
 

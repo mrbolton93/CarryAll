@@ -1561,9 +1561,10 @@ float body_height(uint64_t lo,uint64_t hi) {
     const float height=head-(left+right)/2;
     return ok && height>0 && height<3?height:-1.0f;
 }
-// Measured live: 0.92 to 0.95 m crouched, 1.58 to 1.59 m standing. No working crouch
-// flag is known for this build (IS_PED_DUCKING is reported to return 0).
-constexpr float CROUCH_HEIGHT=1.25f; // about halfway between
+// Measured live, crouched / standing: Jason 0.92 to 0.95 / 1.58 to 1.59 m, Lucia
+// 0.79 to 0.85 / 1.38 m. The limit is about halfway between Jason crouched and Lucia
+// standing. No working crouch flag is known (IS_PED_DUCKING is reported to return 0).
+constexpr float CROUCH_HEIGHT=1.15f;
 
 // Weapon attach points from VISE's published table: 9 = back long gun,
 // 10 = second long gun (off hand), 2 = primary pistol, 3 = secondary pistol.
