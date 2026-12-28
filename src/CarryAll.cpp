@@ -60,6 +60,9 @@ constexpr uint32_t BAG_PARENT_SLOT = 0x5E21B84Fu;
 // exists; its equipped byte is 1 while shown, but can stay 0 after a vehicle exit.
 constexpr uint32_t PARACHUTE_HASH = 0x02874CE7u;
 constexpr uint32_t TOOL_SLOT = 0xC4DE1C03u;
+// The pack on the back is an attached prop. Object models use 64-bit
+// MurmurHash3 names: prop_am_player_parachute_ram_bag_01a.
+constexpr uint64_t PARACHUTE_MODEL = 0xC5A1B1AAD79B45B7ull;
 constexpr uint32_t MAX_RECORDS = 8192;
 constexpr uint32_t MAX_PROBES = 32768;
 constexpr uint32_t MAX_CHILDREN = 8192;
@@ -725,7 +728,9 @@ bool read_child(uint32_t id, const Guid& parent, uint32_t index, Record& rec) {
                   result) && result != 0;
 }
 
+void log_attached_objects();
 void inspect_player() {
+    log_attached_objects();
     uint64_t lo{}, hi{}, result{};
     uint32_t inventory{};
     char message[256]{};
@@ -970,33 +975,76 @@ Probe weapon_at(uint64_t lo,uint64_t hi,uint32_t point,Guid& guid) {
     return (static_cast<uint8_t>(result)!=0 && !zero_guid(guid))
         ? Probe::Found : Probe::Empty;
 }
-// Live v0.4.0: leaving a vehicle cleared the equipped byte and it stayed 0 until
-// the pack was hidden and shown again. The same read-only attach-point lookup
-// used for weapons is the second source: the exact pack GUID must be attached.
-int last_pack_flag=-2,last_pack_point=-2,last_pack_state=-2;
+// Live v0.4.0: leaving a vehicle clears the equipped byte although the pack stays
+// on the back. The second source is the pack prop itself: the exact model, near
+// and attached to this character. Read-only; any failed step means "not shown".
+bool attached_to(uint64_t object_lo,uint64_t object_hi,uint64_t lo,uint64_t hi) {
+    uint64_t result{};
+    return scalar("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY",{object_lo,object_hi,lo,hi},result) &&
+        static_cast<uint8_t>(result)!=0;
+}
+enum PackProp { PackNotFound=0, PackNotAttached=1, PackInvisible=2, PackAttached=3 };
+int parachute_prop(uint64_t lo,uint64_t hi) {
+    vise_native_ctx_v1 position{},found{};
+    if (!invoke("ENTITY::GET_ENTITY_COORDS",{lo,hi,1},position) || position.return_count<2)
+        return PackNotFound;
+    const float radius=2.0f;
+    uint32_t radius_bits{};
+    std::memcpy(&radius_bits,&radius,sizeof(radius_bits));
+    int best=PackNotFound;
+    for (uint64_t mission:{1ULL,0ULL}) {
+        if (!invoke("OBJECT::GET_CLOSEST_OBJECT_OF_TYPE",{position.returns[0],position.returns[1],
+            radius_bits,PARACHUTE_MODEL,0,mission},found) || found.return_count<2) continue;
+        const uint64_t object_lo=found.returns[0],object_hi=found.returns[1];
+        uint64_t result{};
+        if ((!object_lo && !object_hi) ||
+            !scalar("ENTITY::DOES_ENTITY_EXIST",{object_lo,object_hi},result) || !static_cast<uint8_t>(result) ||
+            !scalar("ENTITY::GET_ENTITY_MODEL",{object_lo,object_hi},result) || result!=PARACHUTE_MODEL) continue;
+        int state=PackNotAttached;
+        if (attached_to(object_lo,object_hi,lo,hi))
+            state=scalar("ENTITY::IS_ENTITY_VISIBLE",{object_lo,object_hi},result) &&
+                static_cast<uint8_t>(result)?PackAttached:PackInvisible;
+        best=(std::max)(best,state);
+    }
+    return best;
+}
+int last_pack_flag=-1,last_pack_prop=-1;
 bool parachute_shown(uint32_t inventory,const Record& record) {
     const int flag=record.bytes[0x28];
-    int point=last_pack_point,state=last_pack_state;
-    // The lookup is needed while the byte is not 1; otherwise only log changes.
+    int prop=last_pack_prop;
+    // The prop is needed while the byte is not 1; otherwise only log changes.
     if (flag!=1 || flag!=last_pack_flag) {
-        point=-1;state=-1;
-        uint64_t lo{},hi{},result{};uint32_t id{};
-        if (get_player_inventory(lo,hi,id) && id==inventory) {
-            const Guid pack=guid_at(record,0);
-            for (uint32_t ap=0;ap<=20 && point<0;++ap) {
-                Guid g{};
-                if (weapon_at(lo,hi,ap,g)==Probe::Found && same_guid(g,pack)) point=static_cast<int>(ap);
-            }
-            if (scalar("PED::GET_PED_PARACHUTE_STATE",{lo,hi},result))
-                state=static_cast<int32_t>(result);
-        }
+        prop=PackNotFound;
+        uint64_t lo{},hi{};uint32_t id{};
+        if (get_player_inventory(lo,hi,id) && id==inventory) prop=parachute_prop(lo,hi);
     }
-    if (flag!=last_pack_flag || point!=last_pack_point || state!=last_pack_state) {
-        log(("[CarryAll] Parachute probe: flag="+std::to_string(flag)+" attachPoint="+
-            std::to_string(point)+" state="+std::to_string(state)+" (-1 none/unavailable)").c_str());
-        last_pack_flag=flag;last_pack_point=point;last_pack_state=state;
+    if (flag!=last_pack_flag || prop!=last_pack_prop) {
+        log(("[CarryAll] Parachute probe: flag="+std::to_string(flag)+" prop="+std::to_string(prop)+
+            " (0 not found, 1 not attached, 2 invisible, 3 worn)").c_str());
+        last_pack_flag=flag;last_pack_prop=prop;
     }
-    return flag==1 || point>=0;
+    return flag==1 || prop==PackAttached;
+}
+// Developer aid: names the models attached to the character. Uses VISE's own
+// read-only object list, so it is skipped when the host does not provide it.
+void log_attached_objects() {
+    uint64_t lo{},hi{},count{};uint32_t id{};
+    if (!get_player_inventory(lo,hi,id) || !scalar("VISE::_POOL_SNAPSHOT",{2},count)) return;
+    const uint32_t total=(std::min)(static_cast<uint32_t>(count),4096u);
+    uint32_t shown=0;
+    for (uint32_t i=0;i<total && shown<16;++i) {
+        vise_native_ctx_v1 object{};
+        if (!invoke("VISE::_POOL_SNAPSHOT_AT",{2,i},object) || object.return_count<2) continue;
+        if ((!object.returns[0] && !object.returns[1]) ||
+            !attached_to(object.returns[0],object.returns[1],lo,hi)) continue;
+        uint64_t model{},visible{};
+        scalar("ENTITY::GET_ENTITY_MODEL",{object.returns[0],object.returns[1]},model);
+        scalar("ENTITY::IS_ENTITY_VISIBLE",{object.returns[0],object.returns[1]},visible);
+        ++shown;
+        log(("[CarryAll] Attached object: model="+hex32(static_cast<uint32_t>(model>>32))+
+            hex32(static_cast<uint32_t>(model))+" visible="+std::to_string(static_cast<uint8_t>(visible))).c_str());
+    }
+    log(("[CarryAll] Attached objects: "+std::to_string(shown)+" of "+std::to_string(total)+" checked").c_str());
 }
 bool set_visible(uint64_t lo,uint64_t hi,uint32_t point,bool visible) {
     vise_native_ctx_v1 c{};
@@ -1184,7 +1232,9 @@ void maintain_visibility() {
     // That is not a removal while the ORIGINAL bag is the only one carried and
     // a vehicle transition is confirmed (or its bounded exit wait is running).
     const bool vehicle_carry=settings.resume_after_vehicle &&
-        status==BagStatus::BackMissing && same_guid(observed.hand,hidden.bag) &&
+        ((status==BagStatus::BackMissing && same_guid(observed.hand,hidden.bag)) ||
+         // The game also takes the pack off for the ride and shows it after exit.
+         (status==BagStatus::ParachuteHidden && (hidden.vehicle_seen || vehicle==VehicleState::Transition))) &&
         (vehicle==VehicleState::Transition || (hidden.suspended && hidden.vehicle_seen));
     if (!vehicle_carry && (status==BagStatus::BackMissing ||
         (!zero_guid(observed.hand) && same_guid(observed.hand,hidden.bag)))) {
@@ -1420,7 +1470,8 @@ void start_quick() {
     }
     prepared={};
     quick={};
-    last_pack_flag=last_pack_point=last_pack_state=-2; // log the probe for every stow request
+    last_pack_flag=last_pack_prop=-1; // log the probe for every stow request
+    if (hot_loaded) log_attached_objects();
     quick.phase=QuickPhase::Ascend;
     quick.inventory=id; quick.lo=lo; quick.hi=hi;
     quick.target=target; quick.root=item;

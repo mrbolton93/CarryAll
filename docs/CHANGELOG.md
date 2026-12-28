@@ -20,9 +20,12 @@ version; later entries record the results.
 - Failed: after leaving a vehicle the weapon was visible and stowing was refused
   until the parachute was hidden and shown again. The game clears the equipped
   flag about 2 s before the exit completes and leaves it off.
-- Attempted fix, not yet live-tested: when the flag is off, also accept the exact
-  parachute item if the game reports it at a body attach point. The log records
-  the flag, attach point and parachute state for each stow request and change.
+- First fix failed live: the game reports no weapon attach point and no parachute
+  state for the pack, even while it is shown. Both checks were removed.
+- Second fix, not yet live-tested: when the flag is off, accept the parachute's
+  own prop if that exact model is attached to the character and visible. The
+  stow is also kept through a confirmed vehicle ride and the bounded exit wait.
+  The log records the flag and prop state for each stow request and change.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
   VISE makes the back weapon visible once, because a reload forgets a stow.
 
