@@ -34,7 +34,7 @@ version; later entries record the results.
   Hiding the pack while stowed and the second character passed on the same build.
 - With no duffel or parachute, the stow button now slings the held weapon on the
   back, visible, and the next press draws the same weapon. Maintainer request.
-  New `SlingWithoutBag` setting, on by default. Mock-tested; live test pending.
+  New `SlingWithoutBag` setting, on by default. Live-tested on Larp More Better.
   It uses the existing holster and draw calls and never changes visibility. A bag
   that is only in hand, unreadable or ambiguous is still refused. On foot only.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by

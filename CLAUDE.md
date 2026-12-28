@@ -50,6 +50,9 @@ file, and do not launch the game or stop processes. Keep a versioned copy under
 - The maintainer is learning C++ / modding; keep changes understandable and minimal.
   Number actionable steps, use paste-ready PowerShell, request short filtered
   logs first. Prefer functional behavior over polish.
+- The maintainer is a student who knows C, Python 3 and some assembly, but no C++.
+  After the main point of a reply about code, show the major relevant snippets and
+  explain what each is, what it does and why it is there. Compare to C or Python.
 - For significant changes, outline the proposed scope and obtain approval BEFORE
   rewriting architecture, changing controls/defaults, expanding features, or
   changing previously working gameplay. Do not make unrelated changes while
