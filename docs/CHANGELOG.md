@@ -3,7 +3,7 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
-## v0.4.0 — parachute as a backpack (not released)
+## v0.4.0 — parachute as a backpack, sling and dynamic drawing (not released)
 
 - A visible parachute now allows stowing, using the same button as a duffel. A
   duffel on the back is used first if both are worn. Player request.
@@ -42,11 +42,12 @@ version; later entries record the results.
   duffel in the off hand: pistol, then back long gun. Maintainer request. New
   `DynamicDrawing` setting, on by default; 0 turns it off.
 - Crouching is read from the height of the head above the feet, because no working
-  crouch flag is known for this build. Measured 0.92 to 0.95 m crouched and 1.58 to
-  1.59 m standing (as Jason); the limit is 1.25 m.
+  crouch flag is known for this build. Measured crouched and standing: Jason 0.92 to
+  0.95 m and 1.58 to 1.59 m, Lucia 0.79 to 0.85 m and 1.38 m. The limit is 1.15 m.
 - Live-tested on Larp More Better: standing, crouched, duffel in the off hand, and an
-  off-hand long gun while crouched all drew the intended weapon. The limit was
-  1.15 m in that build. Standing and crouched draws as Lucia passed at 1.25 m.
+  off-hand long gun while crouched all drew the intended weapon.
+  Standing and crouched draws as Lucia passed with a 1.25 m limit, which her standing height
+  exceeded by only 0.13 m, so the limit went back to 1.15 m.
 - Choosing by ammo percentage was measured but not used: loaded rounds and
   magazine size read correctly for holstered weapons and matched the screen.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
