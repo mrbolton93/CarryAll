@@ -57,7 +57,7 @@ constexpr uint32_t MAX_CARRIED_BAGS = 2;
 constexpr uint32_t BAG_PARENT_HASH = 0xADD53A2Du;
 constexpr uint32_t BAG_PARENT_SLOT = 0x5E21B84Fu;
 // tool_parachute_backpack in the character's SLOTID_TOOL list. The record always
-// exists; live snapshots show its equipped byte is 1 only while the pack is visible.
+// exists; its equipped byte is 1 while shown, but can stay 0 after a vehicle exit.
 constexpr uint32_t PARACHUTE_HASH = 0x02874CE7u;
 constexpr uint32_t TOOL_SLOT = 0xC4DE1C03u;
 constexpr uint32_t MAX_RECORDS = 8192;
@@ -450,6 +450,7 @@ bool controller_pressed(Clock::time_point now) {
     return (flags&b.primary)==b.primary &&
            (b.timing.mode!=0 || (flags&b.secondary)==b.secondary);
 }
+bool hot_loaded=false; // VISE runs a watched plugin from its .vise-hot copy
 fs::path config_path() {
     HMODULE module=nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
@@ -459,7 +460,8 @@ fs::path config_path() {
     const auto n=GetModuleFileNameW(module,buffer.data(),static_cast<DWORD>(buffer.size()));
     if (!n || n>=buffer.size()) return {};
     auto dir=fs::path(std::wstring(buffer.data(),n)).parent_path();
-    if (dir.filename()==L".vise-hot") dir=dir.parent_path();
+    hot_loaded=dir.filename()==L".vise-hot";
+    if (hot_loaded) dir=dir.parent_path();
     return dir/L"CarryAll.ini";
 }
 void read_settings(std::istream& input) {
@@ -912,6 +914,7 @@ bool is_parachute(const Record& rec) {
 }
 // A parachute has no container: its record sits directly on the character
 // branch, so a parachute stow uses the item's own GUID as both parent and bag.
+bool parachute_shown(uint32_t inventory,const Record& record);
 BagStatus parachute_status(uint32_t inventory,const Guid& pack,Guid& bag) {
     bag={};
     Record record{};
@@ -921,7 +924,7 @@ BagStatus parachute_status(uint32_t inventory,const Guid& pack,Guid& bag) {
     const auto owner=bag_owner(inventory,record);
     if (owner==BagOwner::Other) return BagStatus::WrongOwner;
     if (owner!=BagOwner::Owned) return BagStatus::OwnerUnverified;
-    if (record.bytes[0x28]!=1) return BagStatus::ParachuteHidden;
+    if (!parachute_shown(inventory,record)) return BagStatus::ParachuteHidden;
     bag=pack;
     return BagStatus::Present;
 }
@@ -966,6 +969,34 @@ Probe weapon_at(uint64_t lo,uint64_t hi,uint32_t point,Guid& guid) {
         {lo,hi,ptr(guid.bytes.data()),point,0},result)) return Probe::Unavailable;
     return (static_cast<uint8_t>(result)!=0 && !zero_guid(guid))
         ? Probe::Found : Probe::Empty;
+}
+// Live v0.4.0: leaving a vehicle cleared the equipped byte and it stayed 0 until
+// the pack was hidden and shown again. The same read-only attach-point lookup
+// used for weapons is the second source: the exact pack GUID must be attached.
+int last_pack_flag=-2,last_pack_point=-2,last_pack_state=-2;
+bool parachute_shown(uint32_t inventory,const Record& record) {
+    const int flag=record.bytes[0x28];
+    int point=last_pack_point,state=last_pack_state;
+    // The lookup is needed while the byte is not 1; otherwise only log changes.
+    if (flag!=1 || flag!=last_pack_flag) {
+        point=-1;state=-1;
+        uint64_t lo{},hi{},result{};uint32_t id{};
+        if (get_player_inventory(lo,hi,id) && id==inventory) {
+            const Guid pack=guid_at(record,0);
+            for (uint32_t ap=0;ap<=20 && point<0;++ap) {
+                Guid g{};
+                if (weapon_at(lo,hi,ap,g)==Probe::Found && same_guid(g,pack)) point=static_cast<int>(ap);
+            }
+            if (scalar("PED::GET_PED_PARACHUTE_STATE",{lo,hi},result))
+                state=static_cast<int32_t>(result);
+        }
+    }
+    if (flag!=last_pack_flag || point!=last_pack_point || state!=last_pack_state) {
+        log(("[CarryAll] Parachute probe: flag="+std::to_string(flag)+" attachPoint="+
+            std::to_string(point)+" state="+std::to_string(state)+" (-1 none/unavailable)").c_str());
+        last_pack_flag=flag;last_pack_point=point;last_pack_state=state;
+    }
+    return flag==1 || point>=0;
 }
 bool set_visible(uint64_t lo,uint64_t hi,uint32_t point,bool visible) {
     vise_native_ctx_v1 c{};
@@ -1389,6 +1420,7 @@ void start_quick() {
     }
     prepared={};
     quick={};
+    last_pack_flag=last_pack_point=last_pack_state=-2; // log the probe for every stow request
     quick.phase=QuickPhase::Ascend;
     quick.inventory=id; quick.lo=lo; quick.hi=hi;
     quick.target=target; quick.root=item;
@@ -1438,7 +1470,8 @@ bool queue_shallow(const Record& record,uint32_t depth) {
             quick.parent=guid;
             quick.matches=count; // initial count only; live slot validation follows
         }
-        if (settings.parachute_backpack && is_parachute(record) && record.bytes[0x28]==1) {
+        if (settings.parachute_backpack && is_parachute(record) &&
+            parachute_shown(quick.inventory,record)) {
             ++quick.parachutes;
             quick.parachute=guid;
         }
@@ -1460,7 +1493,9 @@ void request_holster() {
         stop_quick("[CarryAll] Stow refused: expected bag container not found"); return;
     }
     if (!quick.matches && !parachute) {
-        stop_quick("[CarryAll] Stow refused: controlled-character bag container empty"); return;
+        stop_quick(settings.parachute_backpack?
+            "[CarryAll] Stow refused: controlled-character bag container empty and no visible parachute":
+            "[CarryAll] Stow refused: controlled-character bag container empty"); return;
     }
     if (!quick_same_player()) {
         stop_quick("[CarryAll] Stow refused: player/inventory changed or unavailable"); return;
@@ -1923,11 +1958,20 @@ void advance_scan() {
     if (scan.queue.empty()) finish_scan(scan.limited?"limited":"complete");
 }
 
+// Shutdown cannot call natives, so a developer hot reload during a stow would
+// leave the weapon invisible with no saved state. Release that point once.
+void release_after_hot_reload() {
+    uint64_t lo{},hi{};uint32_t id{};
+    if (get_player_inventory(lo,hi,id) && set_visible(lo,hi,PROVEN_BACK_POINT,true))
+        log("[CarryAll] Hot-loaded build; back weapon visibility restored");
+}
+
 void VISE_CALL on_tick(void*, double) {
     if (first_tick) {
         first_tick=false;
         log("[CarryAll] Gameplay callback active");
         log_bindings();
+        if (hot_loaded) release_after_hot_reload();
     }
     const bool ctrl=is_down(VK_CONTROL), shift=is_down(VK_SHIFT), alt=is_down(VK_MENU);
     const bool k=down(settings.snapshot,ctrl,shift,alt);
@@ -2007,7 +2051,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.4.0 initialized (back bag or visible parachute)");
+    log("[CarryAll] ASI v0.4.0 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
     return VISE_OK;
 }
 

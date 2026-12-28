@@ -13,7 +13,25 @@
 
 ## Build and deploy
 
-One command: .\build.ps1 from project root. It initializes VS tools if necessary, configures CMake, builds x64 Release, verifies exports, and packages versioned ASI. No auto-deploy. Retain previous releases. Do not restore capacity-control experiments unintentionally.
+One command: .\build.ps1 from project root. It initializes VS tools if necessary, configures CMake, builds x64 Release, verifies exports, and packages versioned ASI. Add `-Install` to also
+copy CarryAll.asi into the Larp More Better plugins folder (`-PluginsDir` for
+another runner). It never copies the INI. Without `-Install` nothing is deployed. Retain previous releases. Do not restore capacity-control experiments unintentionally.
+
+## Hot loading (developer option)
+
+VISE can replace a plugin while the game runs. Set `enable_plugin_watch = true`
+in `vise.ini` before launching, then copy a new CarryAll.asi over the old one.
+VISE runs it from `plugins/.vise-hot/`; CarryAll still uses the INI, log and
+snapshots in `plugins/`. Leave it off for normal play:
+
+- VISE skips the early start that `vise-textures` relies on, so texture
+  replacements may not apply.
+- Plugins that look for data beside their own file can miss it. A custom radio
+  plugin found 0 music files when run from `.vise-hot`.
+
+A reload forgets an active stow. The new copy makes the back weapon visible
+once when it starts. Reference:
+https://github.com/letilav0/VISE/blob/main/docs/modding-guide.md
 
 ## Snapshot design
 

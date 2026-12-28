@@ -1,5 +1,5 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-27 | source milestone v0.4.0 | mock-tested only; v0.3.7 is the last build tested live**
+**Prepared 2026-12-27 | source milestone v0.4.0 | first live test passed except after vehicles; fix pending live test**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
@@ -120,10 +120,10 @@ Bash regression: bash tests/run-mock.sh (g++ C++20 or CXX=clang++ when available
 It uses temp directory and synthetic API/Windows/XInput headers only.
 Do not ship mock headers in a Windows build or as SDK.
 
-Manual deployment (user performs with game closed): replace ONLY old
+Deployment (see CLAUDE.md; `.\build.ps1 -Install` for minor changes): replace ONLY old
 CarryAll.asi in `%LOCALAPPDATA%\larp-more-better\bin\plugins`; keep existing
 CarryAll.ini. Do not load two versions/legacy CarryAll Luau simultaneously.
-Do not auto-copy. Retain previous ASI for rollback. Restore an active stow
+Retain previous ASI for rollback. Restore an active stow
 before unloading where practical; shutdown must not invoke game natives off
 the gameplay thread, and restarting the game resets transient visibility.
 Launch game manually and monitor local log. Compare correct release
@@ -157,7 +157,7 @@ or issue closure.
 | 0.3.5 | Unique back slot selection independent of secondary bag, identity-bound manual/quick stow, explicit placement swaps restore, expanded read-only diagnostic report. Live tests passed except vehicles; see 0.3.6. |
 | 0.3.6 | v0.3.5 live tests passed except vehicles: entry moves the worn bag to the hand slot, which cleared the stow. Keep the original bag's stow through confirmed vehicle transitions. Mock, Windows build and live tests passed for both characters. |
 | 0.3.7 | Live test reproduced refusal of an unlisted bag type (970D49AE). Removed the hash allowlist; owner, container and back slot decide. Mock, Windows build and live tests passed. |
-| 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Mock tests passed; Windows build and live tests pending. |
+| 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Live tests passed except after leaving a vehicle; fix pending live test. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -242,7 +242,8 @@ nonzero/distinct, consistent parent, no duplicate/unknown slots. A hand-only
 record never qualifies, whatever its hash. Bag types differ by source, so never
 reintroduce a hash allowlist.
 v0.4.0 parachute: only if no back duffel verifies. Exactly one controlled-branch
-record 02874CE7 / C4DE1C03 with equipped byte 1; the stow is bound to that GUID.
+record 02874CE7 / C4DE1C03 with equipped byte 1, or whose exact GUID is found at a
+body attach point; the stow is bound to that GUID. The attach point is unproven.
 Per-tick revalidation chooses by slot, not enumeration order. A replacement
 bag does not automatically inherit stow. No new native signature or settings.
 The developer documentation should not claim true firearm storage.
@@ -379,8 +380,8 @@ cause, not confirmed by the reporter.
 2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
    while stowed, trunk-only bags on v0.3.7, and other runners.
 3. The trigger for Lucia's earlier slot swap is still unknown.
-4. Build and live-test v0.4.0: stow, retrieve, hide pack, duffel plus pack,
-   vehicles, jump and canopy, both characters, setting off.
+4. Retest v0.4.0 after a vehicle exit, and that a hidden pack is still refused.
+   Read the "Parachute probe" log lines before relying on the attach point.
 5. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.

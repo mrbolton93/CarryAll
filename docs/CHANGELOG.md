@@ -13,8 +13,18 @@ version; later entries record the results.
 - Hiding or removing the parachute makes a stowed weapon visible again.
 - New `ParachuteAsBackpack` setting, on by default. Existing INIs without it
   use the default. Snapshot bag reports mark the parachute.
-- Mock tests pass. Windows build and live tests are pending, including opening
-  the parachute, free fall and vehicles.
+- First live test on Larp More Better: stow, retrieve, hidden refusal, hiding
+  while stowed, duffel plus parachute, duffel only and the second character
+  passed. Opening the parachute uses it up, so the weapon becomes visible and
+  stowing is refused until another pack is worn.
+- Failed: after leaving a vehicle the weapon was visible and stowing was refused
+  until the parachute was hidden and shown again. The game clears the equipped
+  flag about 2 s before the exit completes and leaves it off.
+- Attempted fix, not yet live-tested: when the flag is off, also accept the exact
+  parachute item if the game reports it at a body attach point. The log records
+  the flag, attach point and parachute state for each stow request and change.
+- `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
+  VISE makes the back weapon visible once, because a reload forgets a stow.
 
 ## v0.3.7 — accept any bag worn on the back
 

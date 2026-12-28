@@ -155,5 +155,10 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
   whether or not the pack is shown, so only the flag shows a visible pack.
 - The item GUID stayed the same across those five snapshots. In an earlier
   session Lucia's GUID changed when the flag turned on.
-- Not measured yet: the flag while falling, with the canopy open, after
-  landing, and in vehicles.
+- Vehicles: the flag stayed 1 while driving, went to 0 about 2 s before the exit
+  completed, and was still 0 more than 40 s later. Hiding and showing the pack
+  set it again with the same GUID.
+- Opening the parachute removes the record (item read fails). A later pack has a
+  new GUID.
+- Unproven: whether GET_PED_WEAPON_GUID_AT_ATTACH_POINT reports a worn pack, and
+  what PED::GET_PED_PARACHUTE_STATE (h->i32) returns. v0.4.0 logs both.

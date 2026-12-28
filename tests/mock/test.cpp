@@ -11,6 +11,7 @@ static std::map<uint64_t,std::string> names;
 static bool holstered=false,visible=true,in_vehicle=false,point_available=true;
 static bool predicate=false,entering=false,entry_probe_available=true,duplicate_point=false;
 static bool restore_failure=false,draw_success=true,pad_connected=true;
+static uint32_t pack_point=0,pack_id=630; // attach point of a worn parachute, 0=none
 static uint32_t mock_inventory=LUCIA_INVENTORY;
 static unsigned holster_calls=0,draw_calls=0,hide_calls=0,restore_calls=0,child_reads=0;
 static XINPUT_STATE mock_pad{};
@@ -50,7 +51,8 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         ++child_reads;auto& list=children[recid(a[1])];
         if(a[2]>=list.size())c->returns[0]=0;else std::memcpy(reinterpret_cast<void*>(a[3]),records.at(list[a[2]]).bytes.data(),128);
     }else if(n=="WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"){
-        if((!holstered&&a[3]==0)||(holstered&&((a[3]==9&&point_available)||(a[3]==10&&duplicate_point))))putguid(a[2],3);else c->returns[0]=0;
+        if(pack_point&&a[3]==pack_point)putguid(a[2],pack_id);
+        else if((!holstered&&a[3]==0)||(holstered&&((a[3]==9&&point_available)||(a[3]==10&&duplicate_point))))putguid(a[2],3);else c->returns[0]=0;
     }else if(n=="WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH")c->returns[0]=0x5595784f;
     else if(n=="WEAPON::SET_CURRENT_PED_WEAPON"){
         assert(a[2]==0x5595784f && c->arg_count==8 && a[3]==(settings.stow_animation==0?1u:0u));
@@ -59,6 +61,7 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         assert(a[2]==9);if(a[3]&&restore_failure)return VISE_ERR_NOT_SUPPORTED;
         visible=a[3]!=0;if(visible)++restore_calls;else ++hide_calls;
     }else if(n=="ENTITY::DOES_ENTITY_EXIST"){}
+    else if(n=="PED::GET_PED_PARACHUTE_STATE"){assert(c->arg_count==2);c->returns[0]=static_cast<uint64_t>(-1);}
     else if(n=="PED::IS_PED_IN_ANY_VEHICLE"){assert(c->arg_count==5);c->returns[0]=predicate;}
     else if(n=="PED::IS_PED_GETTING_INTO_A_VEHICLE"){assert(c->arg_count==2);if(!entry_probe_available)return VISE_ERR_NOT_SUPPORTED;c->returns[0]=entering;}
     else if(n=="PED::GET_VEHICLE_PED_IS_IN"){assert(c->arg_count==3&&a[2]==1);c->return_count=2;c->returns[0]=in_vehicle?0x1212:0;c->returns[1]=0;}
@@ -449,6 +452,15 @@ int main(){
     // If the game hides the pack in the vehicle, the stow resumes with the pack.
     in_vehicle=true;check();pack_shown(630,0);check();assert(hidden.active&&visible);
     pack_shown(630,1);check();assert(!visible);in_vehicle=false;check();assert(!hidden.suspended&&!visible);
+    // Live v0.4.0: leaving a vehicle clears the flag for good. The stow survives
+    // only if the exact pack is still found at an attach point.
+    in_vehicle=true;check();pack_shown(630,0);pack_point=12;check();assert(!visible);
+    in_vehicle=false;check();assert(hidden.active&&!hidden.suspended&&!visible);
+    assert(restore_visibility());run_quick();assert(same_guid(hidden.bag,guid_at(records[630],0)));
+    pack_id=631;check();assert(visible);pack_id=630; // partner's pack is no proof
+    assert(restore_visibility());pack_point=0;attempt_refused();pack_shown(630,1);
+    assert(read_text(local_log_path).find("Parachute probe: flag=0 attachPoint=12 state=-1")!=std::string::npos);
+    run_quick();
     // The pack moving to the partner, or its record vanishing, releases the weapon.
     write32(records[630],0x14,9);check();assert(!hidden.active&&visible);write32(records[630],0x14,2);
     run_quick();{auto pack=records[630];records.erase(630);check();assert(visible);records[630]=pack;}
@@ -464,13 +476,17 @@ int main(){
     assert(hidden.active&&!visible);assert(restore_visibility());drop();
     // Same hash outside the tool slot, an unknown flag and duplicates are refused.
     write32(records[630],0x24,0x12345678);attempt_refused();write32(records[630],0x24,TOOL_SLOT);
-    pack_shown(630,2);attempt_refused();pack_shown(630,1);
+    pack_shown(630,2);attempt_refused(); // unknown flag, nothing attached
+    pack_shown(630,1);
     add(632,2,PARACHUTE_HASH,TOOL_SLOT);pack_shown(632,1);attempt_refused();pack_shown(632,0);
     run_quick();assert(restore_visibility()); // a hidden second record is ignored
     // Each character uses their own pack.
     mock_inventory=JASON_INVENTORY;children[6].clear();write32(records[6],0x38,0);attempt_refused();
     pack_shown(631,1);run_quick();assert(same_guid(hidden.bag,guid_at(records[631],0)));
     assert(restore_visibility());mock_inventory=LUCIA_INVENTORY;
+    // A hot-loaded copy releases a weapon hidden by the build it replaced.
+    visible=false;hot_loaded=true;first_tick=true;on_tick(nullptr,0);assert(visible);
+    visible=false;hot_loaded=false;first_tick=true;on_tick(nullptr,0);assert(!visible);visible=true;
     // INI switch, and the snapshot report marks the pack.
     {std::istringstream off("[Gameplay]\nParachuteAsBackpack=0\n");read_settings(off);}
     assert(!settings.parachute_backpack);attempt_refused();settings.parachute_backpack=true;

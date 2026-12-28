@@ -20,7 +20,7 @@
 
 - [ ] v0.4.0: stow with a visible parachute pack worn, as a backpack option
       (player request). Detection should be read-only, with an INI switch.
-      Implemented and mock-tested; Windows build and live tests are pending.
+      Working live except after leaving a vehicle; fix pending live test.
 - [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs
       separate approval, because it adds an item. Still to find: whether the
       game keeps an empty bag. Test on a backup save.

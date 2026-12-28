@@ -17,7 +17,7 @@ visibility is not permission to modify them.
 | `C:\Games\Mods\CarryAll` | Primary writable development/build workspace. Source, tests, docs, settings templates, development tools, backups, builds and releases. |
 | `C:\Games\Mods\CarryAll-repo` | Separate writable GitHub staging tree. Check status/diff; preserve maintainer's README, images, license and unrelated edits. Synchronize only agreed changes; do not publish without explicit approval. |
 | `https://github.com/mrbolton93/CarryAll` | Public repository. Read issues, source, releases, and history when relevant; no remote write, comment, commit/push, release, issue closure, or destructive Git action without specific approval. |
-| `%LOCALAPPDATA%\larp-more-better` | **Read-only runtime/reference**, including bin, plugins, scripts, SDK-related metadata, manifests, logs and snapshots. Do not install, remove, replace, rename, edit or disable any file here, including the deployed ASI or INI, unless specifically authorized for that single action. |
+| `%LOCALAPPDATA%\larp-more-better` | **Read-only runtime/reference**, including bin, plugins, scripts, SDK-related metadata, manifests, logs and snapshots. Do not install, remove, replace, rename, edit or disable any file here, including the deployed ASI or INI, unless specifically authorized for that single action. One standing exception: see Deployment below. |
 | `C:\Games\Launchers\Americas Launcher` | **Read-only launcher/reference.** No installation, updates, configuration edits, executable changes or launcher maintenance. |
 | `C:\Games\Grand Theft Auto VI` | **Read-only game/reference.** Never patch, replace, rename, delete, inject into, or write to any game file or executable, specifically `game_scarlett_master.exe`, unless the maintainer explicitly approves the precise proposed operation. |
 
@@ -37,11 +37,13 @@ If the required action is outside scope, stop, explain why, list the exact path,
 the proposed changes and consequences, and wait for explicit approval.
 Authorization for one action is not blanket permission.
 
-**Manual deployment is the default:** build a versioned ASI in the dev tree.
-Tell the user which files to copy. Do not launch the game, stop unrelated
-processes, or run installation helpers that change the launcher/runtime/game.
-Do not overwrite the user's deployed CarryAll.ini. Never run the game executable
-as an offline test host.
+**Deployment (maintainer's standing permission, 2026-12-27):** for minor changes,
+copy the built `CarryAll.asi` into `%LOCALAPPDATA%\larp-more-better\bin\plugins`
+yourself, for example with `.\build.ps1 -Install`, and say that you did. Ask first
+for major changes; v0.3.7 to v0.4.0 does not count as major. This covers that one
+file only. Do not overwrite the deployed CarryAll.ini or change any other runtime
+file, and do not launch the game or stop processes. Keep a versioned copy under
+`releases`. Never run the game executable as an offline test host.
 
 ## Work process
 

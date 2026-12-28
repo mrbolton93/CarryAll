@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [string]$SdkDir = "",
-    [string]$Generator = "Visual Studio 18 2026"
+    [string]$Generator = "Visual Studio 18 2026",
+    # Copies only CarryAll.asi into the runner after a successful build.
+    [switch]$Install,
+    [string]$PluginsDir = "$env:LOCALAPPDATA\larp-more-better\bin\plugins"
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -49,3 +52,14 @@ if (-not (Test-Path -LiteralPath $releaseIni)) {
 Write-Host "BUILD SUCCESSFUL"
 Write-Host (Join-Path $release 'CarryAll.asi')
 Write-Host $releaseIni
+
+if ($Install) {
+    # Never touches CarryAll.ini or any other file in the plugins folder.
+    if (-not (Test-Path -LiteralPath $PluginsDir -PathType Container)) { throw "Plugins folder not found: $PluginsDir" }
+    $source = Join-Path $release 'CarryAll.asi'
+    $target = Join-Path $PluginsDir 'CarryAll.asi'
+    try { Copy-Item -LiteralPath $source -Destination $target -Force }
+    catch { throw "Build succeeded but the install failed. If the game is running, close it and retry. $_" }
+    if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) { throw "Installed file does not match the build: $target" }
+    Write-Host "INSTALLED $target"
+}
