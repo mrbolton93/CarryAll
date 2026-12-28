@@ -983,6 +983,15 @@ bool attached_to(uint64_t object_lo,uint64_t object_hi,uint64_t lo,uint64_t hi) 
 }
 enum PackProp { PackNotFound=0, PackNotAttached=1, PackAttached=2 };
 int parachute_prop(uint64_t lo,uint64_t hi) {
+    // Until these calls are proven live, name each one before its first use, so
+    // that the last log line identifies the call if the game stops there.
+    static bool traced[5]{};
+    const auto trace=[](int step,const char* call) {
+        if (traced[step]) return;
+        traced[step]=true;
+        log((std::string("[CarryAll] Parachute check: first call to ")+call).c_str());
+    };
+    trace(0,"GET_ENTITY_COORDS");
     vise_native_ctx_v1 position{},found{};
     if (!invoke("ENTITY::GET_ENTITY_COORDS",{lo,hi,1},position) || position.return_count<2)
         return PackNotFound;
@@ -991,13 +1000,17 @@ int parachute_prop(uint64_t lo,uint64_t hi) {
     std::memcpy(&radius_bits,&radius,sizeof(radius_bits));
     int best=PackNotFound;
     for (uint64_t mission:{1ULL,0ULL}) {
+        trace(1,"GET_CLOSEST_OBJECT_OF_TYPE");
         if (!invoke("OBJECT::GET_CLOSEST_OBJECT_OF_TYPE",{position.returns[0],position.returns[1],
             radius_bits,PARACHUTE_MODEL,0,mission},found) || found.return_count<2) continue;
         const uint64_t object_lo=found.returns[0],object_hi=found.returns[1];
         uint64_t result{};
-        if ((!object_lo && !object_hi) ||
-            !scalar("ENTITY::DOES_ENTITY_EXIST",{object_lo,object_hi},result) || !static_cast<uint8_t>(result) ||
-            !scalar("ENTITY::GET_ENTITY_MODEL",{object_lo,object_hi},result) || result!=PARACHUTE_MODEL) continue;
+        if (!object_lo && !object_hi) continue;
+        trace(2,"DOES_ENTITY_EXIST");
+        if (!scalar("ENTITY::DOES_ENTITY_EXIST",{object_lo,object_hi},result) || !static_cast<uint8_t>(result)) continue;
+        trace(3,"GET_ENTITY_MODEL");
+        if (!scalar("ENTITY::GET_ENTITY_MODEL",{object_lo,object_hi},result) || result!=PARACHUTE_MODEL) continue;
+        trace(4,"IS_ENTITY_ATTACHED_TO_ENTITY");
         const int state=attached_to(object_lo,object_hi,lo,hi)?PackAttached:PackNotAttached;
         best=(std::max)(best,state);
     }
