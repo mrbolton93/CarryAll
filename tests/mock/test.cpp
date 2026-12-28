@@ -54,6 +54,10 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         if(a[2]>=list.size())c->returns[0]=0;else std::memcpy(reinterpret_cast<void*>(a[3]),records.at(list[a[2]]).bytes.data(),128);
     }else if(n=="WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"){
         if((!holstered&&a[3]==0)||(holstered&&((a[3]==9&&point_available)||(a[3]==10&&duplicate_point))))putguid(a[2],3);else c->returns[0]=0;
+    }else if(n=="WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID"){
+        assert(c->arg_count==4&&recid(a[3])==3);const int32_t v=12;std::memcpy(reinterpret_cast<void*>(a[2]),&v,4);
+    }else if(n=="WEAPON::_GET_MAX_AMMO_IN_CLIP_BY_GUID"){assert(c->arg_count==2&&a[0]==mock_inventory&&recid(a[1])==3);c->returns[0]=60;}
+    else if(n=="WEAPON::GET_MAX_AMMO_IN_CLIP"){assert(c->arg_count==3&&a[2]==0x298d4e30);c->returns[0]=30;
     }else if(n=="WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH")c->returns[0]=0x5595784f;
     else if(n=="WEAPON::SET_CURRENT_PED_WEAPON"){
         assert(a[2]==0x5595784f && c->arg_count==8 && a[3]==(settings.stow_animation==0?1u:0u));
@@ -509,6 +513,7 @@ int main(){
     holstered=true;check();assert(visible&&!hidden.active);
     toggle_stow();assert(!slung.active&&draw_check.active&&draw_calls==dc+1&&hide_calls==h&&restore_calls==r);
     holstered=false;draw_check.next={};advance_draw();assert(!draw_check.active);
+    assert(read_text(local_log_path).find("Body weapon: point=9 hash=298D4E30 loaded=12 capacity=60 baseCapacity=30")!=std::string::npos);
     // Weapon taken out normally: the next press slings again instead of drawing.
     sling();assert(slung.active);sling();assert(slung.active&&holster_calls==hc+3&&draw_calls==dc+1);
     // Gone from the body, ambiguous, or another character: never drawn.
