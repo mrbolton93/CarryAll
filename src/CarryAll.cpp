@@ -1491,6 +1491,50 @@ bool weapon_in_hands(uint64_t lo,uint64_t hi,uint32_t id) {
         scalar("WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH",{lo,hi},unarmed) &&
         u32(item.bytes.data()+0x10)!=static_cast<uint32_t>(unarmed);
 }
+// One weapon carried on the body, with its loaded rounds and magazine size.
+// A negative number means that the game did not report the value.
+struct BodyWeapon {
+    uint32_t point{},hash{};
+    Guid guid{};
+    int32_t loaded=-1,capacity=-1,base_capacity=-1;
+};
+// Read-only list of the weapons at body points 2 to 20 (0 and 1 are the hands).
+std::vector<BodyWeapon> find_body_weapons(uint64_t lo,uint64_t hi,uint32_t id) {
+    std::vector<BodyWeapon> found;
+    for (uint32_t ap=2;ap<=20;++ap) {
+        BodyWeapon weapon{};
+        weapon.point=ap;
+        Record item{};
+        if (weapon_at(lo,hi,ap,weapon.guid)!=Probe::Found ||
+            !read_item(id,weapon.guid,item) || !same_guid(guid_at(item,0),weapon.guid)) continue;
+        weapon.hash=u32(item.bytes.data()+0x10);
+        uint64_t result{};
+        int32_t loaded{};
+        if (scalar("WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID",
+            {lo,hi,ptr(&loaded),ptr(weapon.guid.bytes.data())},result) && static_cast<uint8_t>(result))
+            weapon.loaded=loaded;
+        // First live use: name the call first, in case the game stops there.
+        static bool traced=false;
+        if (!traced) {traced=true;log("[CarryAll] Ammo check: first call to _GET_MAX_AMMO_IN_CLIP_BY_GUID");}
+        if (scalar("WEAPON::_GET_MAX_AMMO_IN_CLIP_BY_GUID",{id,ptr(weapon.guid.bytes.data())},result))
+            weapon.capacity=static_cast<int32_t>(result);
+        if (scalar("WEAPON::GET_MAX_AMMO_IN_CLIP",{lo,hi,weapon.hash},result))
+            weapon.base_capacity=static_cast<int32_t>(result);
+        found.push_back(weapon);
+    }
+    return found;
+}
+// Measurement for the planned "draw the best weapon" choice; changes nothing.
+void log_body_weapons() {
+    uint64_t lo{},hi{};uint32_t id{};
+    if (!get_player_inventory(lo,hi,id)) return;
+    const auto weapons=find_body_weapons(lo,hi,id);
+    for (const auto& weapon:weapons)
+        log(("[CarryAll] Body weapon: point="+std::to_string(weapon.point)+" hash="+hex32(weapon.hash)+
+            " loaded="+std::to_string(weapon.loaded)+" capacity="+std::to_string(weapon.capacity)+
+            " baseCapacity="+std::to_string(weapon.base_capacity)+" guid="+guid_text(weapon.guid)).c_str());
+    log(("[CarryAll] Body weapons found: "+std::to_string(weapons.size())).c_str());
+}
 // Second press after a sling: draw the same weapon if it is still on this
 // character's body. Returns false when a normal stow or sling should run.
 bool draw_slung_weapon() {
@@ -1530,6 +1574,8 @@ void toggle_stow() {
         advance_draw();
         if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
     }
+    uint64_t lo{},hi{};uint32_t id{};
+    if (get_player_inventory(lo,hi,id) && !weapon_in_hands(lo,hi,id)) log_body_weapons();
     if (draw_slung_weapon()) return;
     start_quick();
 }
