@@ -20,6 +20,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <string>
 #include <unordered_set>
 #include <unordered_map>
@@ -148,7 +149,7 @@ fs::path snapshot_directory() {
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
 constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.4.0 - edit the INI beside CarryAll.asi with the game closed.
-; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack and ResumeAfterVehicle).
+; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, DynamicDrawing and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
 RetrieveMode=0
@@ -158,6 +159,13 @@ StowAnimation=1
 RetrieveAnimation=1
 ; ParachuteAsBackpack: 1 = A visible parachute on your back also allows stowing.
 ParachuteAsBackpack=1
+; SlingWithoutBag: 1 = With no duffel or parachute, sling the weapon visibly.
+SlingWithoutBag=1
+; DynamicDrawing: 1 = With empty hands, the button draws a weapon you carry.
+; An off-hand long gun is always first. Standing: back long gun, then pistol.
+; Crouched or with a duffel in the off hand: pistol, then back long gun.
+; 0 = Off, only draw what the button put away.
+DynamicDrawing=1
 ResumeAfterVehicle=1
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
 VisibilityCheckMs=250
@@ -233,7 +241,7 @@ struct Settings {
     Hotkey snapshot{'K',true,true,false,"Ctrl+Shift+K"};
     Hotkey cancel{'L',true,true,false,"Ctrl+Shift+L"};
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
-    bool resume_after_vehicle=true, parachute_backpack=true;
+    bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, dynamic_drawing=true;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -531,6 +539,8 @@ void read_settings(std::istream& input) {
             else if (key=="RETRIEVEANIMATION") valid=parse_int(value,settings.retrieve_animation,0,1);
             else if (key=="RESUMEAFTERVEHICLE") valid=parse_bool(value,settings.resume_after_vehicle);
             else if (key=="PARACHUTEASBACKPACK") valid=parse_bool(value,settings.parachute_backpack);
+            else if (key=="SLINGWITHOUTBAG") valid=parse_bool(value,settings.sling_without_bag);
+            else if (key=="DYNAMICDRAWING") valid=parse_bool(value,settings.dynamic_drawing);
             else if (key=="VISIBILITYCHECKMS")
                 valid=parse_int(value,settings.visibility_check_ms,50,1000);
             else if (key=="HOLSTERTIMEOUTMS")
@@ -618,7 +628,9 @@ void log_bindings() {
         std::string("disabled"))+" | RetrieveMode="+std::to_string(settings.retrieve_mode)+
         " | StowAnimation="+std::to_string(settings.stow_animation)+
         " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)+
-        " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)).c_str());
+        " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)+
+        " | SlingWithoutBag="+std::to_string(settings.sling_without_bag?1:0)+
+        " | DynamicDrawing="+std::to_string(settings.dynamic_drawing?1:0)).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -1337,6 +1349,15 @@ struct DrawCheck {
     Clock::time_point deadline{},next{};
 };
 DrawCheck draw_check;
+// The last weapon put on the back without a bag. It stays visible and is never
+// hidden; this only remembers which weapon the next press should draw.
+struct Slung {
+    bool active{};
+    uint64_t lo{},hi{};
+    uint32_t inventory{};
+    Guid weapon{};
+};
+Slung slung;
 void advance_draw() {
     if (!draw_check.active) return;
     const auto now=Clock::now();
@@ -1353,6 +1374,23 @@ void advance_draw() {
     if (now>=draw_check.deadline) {
         draw_check={};log("[CarryAll] Draw not confirmed; weapon visible, use weapon wheel");
     }
+}
+void request_draw(uint64_t lo,uint64_t hi,uint32_t id,Guid weapon) {
+    // Community-documented native 0xC2A86DC7ED046A01, eight slots.
+    // Non-forced selection requests the engine's normal unsling/draw behavior.
+    // The BOOL's effect on this GUID variant still needs a live animation test.
+    // Use the original GUID, not a weapon hash or newly granted item.
+    vise_native_ctx_v1 call{};
+    if (!invoke_hash(0xC2A86DC7ED046A01ULL,
+        {lo,hi,ptr(weapon.bytes.data()),settings.retrieve_animation==0?1ULL:0ULL,0,0,0,4},call)) {
+        log("[CarryAll] Draw request unavailable; weapon visible, use weapon wheel");return;
+    }
+    const auto now=Clock::now();
+    draw_check={true,lo,hi,id,weapon,
+        now+std::chrono::milliseconds(settings.holster_timeout_ms),now};
+    log(settings.retrieve_animation==1?
+        "[CarryAll] Animated draw requested for original weapon GUID":
+        "[CarryAll] Instant draw requested for original weapon GUID");
 }
 void retrieve_weapon() {
     // Never equip if a restore is still pending or the original weapon/bag
@@ -1376,22 +1414,7 @@ void retrieve_weapon() {
     if (!can_draw) {
         log("[CarryAll] Automatic draw refused: original bag/weapon not verified; use weapon wheel");return;
     }
-    // Community-documented native 0xC2A86DC7ED046A01, eight slots.
-    // Non-forced selection requests the engine's normal unsling/draw behavior.
-    // The BOOL's effect on this GUID variant still needs a live animation test.
-    // Use the original GUID, not a weapon hash or newly granted item.
-    Guid weapon=original.weapon;
-    vise_native_ctx_v1 call{};
-    if (!invoke_hash(0xC2A86DC7ED046A01ULL,
-        {lo,hi,ptr(weapon.bytes.data()),settings.retrieve_animation==0?1ULL:0ULL,0,0,0,4},call)) {
-        log("[CarryAll] Draw request unavailable; weapon visible, use weapon wheel");return;
-    }
-    const auto now=Clock::now();
-    draw_check={true,lo,hi,id,original.weapon,
-        now+std::chrono::milliseconds(settings.holster_timeout_ms),now};
-    log(settings.retrieve_animation==1?
-        "[CarryAll] Animated draw requested for original weapon GUID":
-        "[CarryAll] Instant draw requested for original weapon GUID");
+    request_draw(lo,hi,id,original.weapon);
 }
 
 // Quick search follows only the controlled character's verified depth-1
@@ -1406,6 +1429,7 @@ struct Quick {
     std::unordered_set<std::string> seen, ancestors;
     std::deque<Pending> queue;
     std::chrono::steady_clock::time_point next{}, deadline{}, stable_since{};
+    bool finding_container{}; // dynamic drawing: only locate the bag container
 };
 Quick quick;
 constexpr uint32_t MAX_QUICK_PROBES=1024;
@@ -1457,6 +1481,7 @@ void start_quick() {
     }
     prepared={};
     quick={};
+    slung={};
     last_pack_flag=last_pack_prop=-1; // log the probe for every stow request
     quick.phase=QuickPhase::Ascend;
     quick.inventory=id; quick.lo=lo; quick.hi=hi;
@@ -1464,6 +1489,136 @@ void start_quick() {
     quick.ancestors.insert(guid_text(target));
     log(("[CarryAll] Stow requested; inventory=0x"+hex32(id)+
          " owner slot=0x"+hex32(character_branch_slot(id))).c_str());
+}
+// A real weapon in the hands. Fists may also report an item, so exclude them.
+bool weapon_in_hands(uint64_t lo,uint64_t hi,uint32_t id) {
+    Guid held{};
+    Record item{};
+    uint64_t unarmed{};
+    return get_weapon_guid(lo,hi,held) && target_held(lo,hi,held) &&
+        read_item(id,held,item) && same_guid(guid_at(item,0),held) &&
+        scalar("WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH",{lo,hi},unarmed) &&
+        u32(item.bytes.data()+0x10)!=static_cast<uint32_t>(unarmed);
+}
+// Second press after a sling: draw the same weapon if it is still on this
+// character's body. Returns false when a normal stow or sling should run.
+bool draw_slung_weapon() {
+    if (!slung.active) return false;
+    const auto original=slung;
+    uint64_t lo{},hi{};uint32_t id{};
+    if (!get_player_inventory(lo,hi,id) || lo!=original.lo || hi!=original.hi ||
+        id!=original.inventory || weapon_in_hands(lo,hi,id)) {
+        slung={};return false;
+    }
+    if (vehicle_state(lo,hi)!=VehicleState::OnFoot) {
+        log("[CarryAll] Slung weapon not drawn: not on foot");return true; // keep it for later
+    }
+    slung={};
+    Record record{};
+    uint32_t matches=0,point=0;
+    for (uint32_t ap=2;ap<=20;++ap) {
+        Guid g{};
+        const auto result=weapon_at(lo,hi,ap,g);
+        if (result==Probe::Unavailable) {matches=0;break;}
+        if (result==Probe::Found && same_guid(g,original.weapon)) {++matches;point=ap;}
+    }
+    if (matches!=1 || hands_state(lo,hi,original.weapon)!=Hands::Clear ||
+        !read_item(id,original.weapon,record) || !same_guid(guid_at(record,0),original.weapon)) {
+        log("[CarryAll] Slung weapon no longer verified on the body");return false;
+    }
+    log(("[CarryAll] Slung weapon found at point "+std::to_string(point)).c_str());
+    request_draw(lo,hi,id,original.weapon);
+    return true;
+}
+// The bag container found by the last search. Its GUID lasts for the session;
+// bag_status() verifies the record and its owner again on every use.
+struct BagContainer { uint32_t inventory{}; Guid guid{}; };
+BagContainer bag_container;
+
+// Height of the head above the feet in metres, or a negative number if unknown.
+// Read-only. The bone names and call formats come from VISE's body_rig.luau.
+float bone_height(uint64_t lo,uint64_t hi,uint32_t bone_hash,bool& ok) {
+    uint64_t index{};
+    vise_native_ctx_v1 position{};
+    if (!scalar("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME",{lo,hi,bone_hash},index) ||
+        static_cast<int32_t>(index)<0 ||
+        !invoke("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE",{lo,hi,static_cast<uint32_t>(index)},position) ||
+        position.return_count<2) {ok=false;return 0;}
+    // A vector uses two cells: x and y share the first, z is the low half of the second.
+    const auto bits=static_cast<uint32_t>(position.returns[1]);
+    float z{};
+    std::memcpy(&z,&bits,sizeof(z));
+    return z;
+}
+float body_height(uint64_t lo,uint64_t hi) {
+    static bool traced=false;
+    if (!traced) {traced=true;log("[CarryAll] Crouch check: first call to the bone position natives");}
+    bool ok=true;
+    const float head=bone_height(lo,hi,0x34C53E77u,ok); // SKEL_Head
+    const float left=bone_height(lo,hi,0x3EC3BB37u,ok); // SKEL_L_Foot
+    const float right=bone_height(lo,hi,0xAFCE3373u,ok); // SKEL_R_Foot
+    // Averaging the feet keeps a raised foot or a step from changing the result much.
+    const float height=head-(left+right)/2;
+    return ok && height>0 && height<3?height:-1.0f;
+}
+// Measured live: 0.92 to 0.95 m crouched, 1.58 to 1.59 m standing. No working crouch
+// flag is known for this build (IS_PED_DUCKING is reported to return 0).
+constexpr float CROUCH_HEIGHT=1.25f; // about halfway between
+
+// Weapon attach points from VISE's published table: 9 = back long gun,
+// 10 = second long gun (off hand), 2 = primary pistol, 3 = secondary pistol.
+constexpr uint32_t BACK_FIRST[]{10,PROVEN_BACK_POINT,2,3};
+constexpr uint32_t PISTOL_FIRST[]{10,2,PROVEN_BACK_POINT,3};
+bool draw_from_body(bool searched) {
+    if (!settings.dynamic_drawing) return false;
+    uint64_t lo{},hi{};uint32_t id{};
+    Guid held{};
+    if (!get_player_inventory(lo,hi,id) || get_weapon_guid(lo,hi,held)) return false;
+    if (vehicle_state(lo,hi)!=VehicleState::OnFoot) return false;
+    // Look once at every point, so that the choice and the log always agree.
+    std::map<uint32_t,Guid> carried;
+    std::string seen;
+    Record item{},branch_item{};
+    for (uint32_t point=2;point<=17;++point) {
+        Guid weapon{};
+        if (weapon_at(lo,hi,point,weapon)!=Probe::Found ||
+            !read_item(id,weapon,item) || !same_guid(guid_at(item,0),weapon)) continue;
+        carried[point]=weapon;
+        branch_item=item;
+        seen+=" "+std::to_string(point)+"="+hex32(u32(item.bytes.data()+0x10));
+    }
+    if (carried.empty()) return false;
+    // A duffel in the off hand is a child of the bag container in the hand slot.
+    const bool known=bag_container.inventory==id && !zero_guid(bag_container.guid);
+    BagObservation bags{};
+    Guid back{};
+    if (known) {
+        const auto status=bag_status(id,bag_container.guid,back,&bags);
+        if (status==BagStatus::ParentReadFailed || status==BagStatus::ParentChanged) bag_container={};
+    } else if (!searched && scan.phase==Phase::Idle) {
+        // First use for this character: find the container over the next ticks.
+        quick={};
+        quick.finding_container=true;
+        quick.phase=QuickPhase::Ascend;
+        quick.inventory=id;quick.lo=lo;quick.hi=hi;
+        quick.root=branch_item;
+        quick.ancestors.insert(guid_text(guid_at(branch_item,0)));
+        return true;
+    }
+    const bool duffel_in_hand=!zero_guid(bags.hand);
+    const float height=body_height(lo,hi);
+    const bool crouched=height>0 && height<CROUCH_HEIGHT; // unknown counts as standing
+    log(("[CarryAll] Dynamic drawing; height="+std::to_string(height)+" crouched="+std::to_string(crouched)+
+        " duffelInHand="+std::to_string(duffel_in_hand)+" carried (point=type):"+seen).c_str());
+    for (const uint32_t point:crouched || duffel_in_hand?PISTOL_FIRST:BACK_FIRST) {
+        const auto match=carried.find(point);
+        if (match==carried.end()) continue;
+        log(("[CarryAll] Dynamic drawing: drawing weapon at point "+std::to_string(point)).c_str());
+        slung={};
+        request_draw(lo,hi,id,match->second);
+        return true;
+    }
+    return false;
 }
 void toggle_stow() {
     if (quick.phase!=QuickPhase::Idle) {
@@ -1474,6 +1629,7 @@ void toggle_stow() {
         advance_draw();
         if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
     }
+    if (draw_from_body(false) || draw_slung_weapon()) return;
     start_quick();
 }
 bool queue_shallow(const Record& record,uint32_t depth) {
@@ -1519,6 +1675,8 @@ bool queue_shallow(const Record& record,uint32_t depth) {
     return true;
 }
 void request_holster() {
+    if (!zero_guid(quick.parent)) bag_container={quick.inventory,quick.parent};
+    if (quick.finding_container) {quick={};return;} // draw_from_body continues
     Guid current{}, bag{};
     // Same fail-closed checks as v0.3.3; report the exact first refusal.
     if (quick.owner_branches!=1) {
@@ -1526,10 +1684,13 @@ void request_holster() {
     }
     // The duffel is checked first; a visible parachute is only the fallback.
     const bool parachute=quick.parachutes==1;
-    if (zero_guid(quick.parent) && !parachute) {
+    // The completed search found no bag at all: sling instead of refusing. A bag
+    // that exists but fails validation is still refused below.
+    const bool sling=settings.sling_without_bag && !parachute && !quick.matches && !quick.parachutes;
+    if (!sling && zero_guid(quick.parent) && !parachute) {
         stop_quick("[CarryAll] Stow refused: expected bag container not found"); return;
     }
-    if (!quick.matches && !parachute) {
+    if (!sling && !quick.matches && !parachute) {
         stop_quick(settings.parachute_backpack?
             "[CarryAll] Stow refused: controlled-character bag container empty and no visible parachute":
             "[CarryAll] Stow refused: controlled-character bag container empty"); return;
@@ -1546,8 +1707,11 @@ void request_holster() {
     if (!target_held(quick.lo,quick.hi,quick.target)) {
         stop_quick("[CarryAll] Stow refused: target not in hands or attachment probe unavailable"); return;
     }
+    if (sling && vehicle_state(quick.lo,quick.hi)!=VehicleState::OnFoot) {
+        stop_quick("[CarryAll] Sling refused: not on foot"); return;
+    }
     BagObservation observed{};
-    auto status=quick.matches?bag_status(quick.inventory,quick.parent,bag,&observed):BagStatus::Empty;
+    auto status=sling?BagStatus::Present:quick.matches?bag_status(quick.inventory,quick.parent,bag,&observed):BagStatus::Empty;
     if (observed.container_read)
         log(("[CarryAll] Verified-path container: "+describe_record(observed.container)).c_str());
     for (uint32_t i=0;i<observed.observed_count;++i)
@@ -1577,6 +1741,11 @@ void request_holster() {
     if (!invoke("WEAPON::SET_CURRENT_PED_WEAPON",
         {quick.lo,quick.hi,static_cast<uint32_t>(unarmed),force,0,0,0,4},call)) {
         stop_quick("[CarryAll] Holster request failed"); return;
+    }
+    if (sling) {
+        slung={true,quick.lo,quick.hi,quick.inventory,quick.target};
+        stop_quick("[CarryAll] No bag or parachute; weapon slung visibly. Press again to draw it");
+        return;
     }
     quick.bag=bag;
     quick.phase=QuickPhase::WaitHolster;
@@ -2039,8 +2208,12 @@ void VISE_CALL on_tick(void*, double) {
             start_scan();
         else if (i && !previous_inspect && scan.phase==Phase::Idle)
             inspect_player();
-        else if (quick.phase!=QuickPhase::Idle)
+        else if (quick.phase!=QuickPhase::Idle) {
+            const bool drawing=quick.finding_container;
             advance_quick();
+            // Found or not, finish the press that started the container search.
+            if (drawing && quick.phase==QuickPhase::Idle) draw_from_body(true);
+        }
         else
             advance_scan();
         maintain_visibility();

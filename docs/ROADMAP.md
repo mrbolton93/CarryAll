@@ -21,6 +21,10 @@
 - [x] v0.4.0: stow with a visible parachute pack worn, as a backpack option
       (player request). Detection should be read-only, with an INI switch.
       Working live, including through vehicles. Not released yet.
+- [x] v0.4.0: sling the weapon visibly with the same button when no bag is worn
+      (maintainer request). Working live, not released.
+- [x] v0.4.0: dynamic drawing, which picks a carried weapon by stance and off hand
+      (maintainer request). Working live, not released.
 - [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs
       separate approval, because it adds an item. Still to find: whether the
       game keeps an empty bag. Test on a backup save.

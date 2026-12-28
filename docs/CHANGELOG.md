@@ -32,6 +32,23 @@ version; later entries record the results.
   and could be stowed again afterwards with the flag still off (flag=0 prop=2). A
   hidden parachute was refused (flag=0 prop=0). No crash in that session.
   Hiding the pack while stowed and the second character passed on the same build.
+- With no duffel or parachute, the stow button now slings the held weapon on the
+  back, visible, and the next press draws the same weapon. Maintainer request.
+  New `SlingWithoutBag` setting, on by default. Live-tested on Larp More Better.
+  It uses the existing holster and draw calls and never changes visibility. A bag
+  that is only in hand, unreadable or ambiguous is still refused. On foot only.
+- Dynamic drawing: with empty hands, the button draws a carried weapon. An off-hand
+  long gun is always first. Standing: back long gun, then pistol. Crouched or with a
+  duffel in the off hand: pistol, then back long gun. Maintainer request. New
+  `DynamicDrawing` setting, on by default; 0 turns it off.
+- Crouching is read from the height of the head above the feet, because no working
+  crouch flag is known for this build. Measured 0.92 to 0.95 m crouched and 1.58 to
+  1.59 m standing (as Jason); the limit is 1.25 m.
+- Live-tested on Larp More Better: standing, crouched, duffel in the off hand, and an
+  off-hand long gun while crouched all drew the intended weapon. The limit was
+  1.15 m in that build. Standing and crouched draws as Lucia passed at 1.25 m.
+- Choosing by ammo percentage was measured but not used: loaded rounds and
+  magazine size read correctly for holstered weapons and matched the screen.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
   VISE makes the back weapon visible once, because a reload forgets a stow.
 

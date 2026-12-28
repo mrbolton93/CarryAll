@@ -14,6 +14,8 @@ static bool restore_failure=false,draw_success=true,pad_connected=true;
 // Worn parachute prop: present near the player and attached to the player.
 static bool prop_near=false,prop_attached=true;
 static uint64_t prop_model=PARACHUTE_MODEL;
+static float head_height=1.4f; // above the feet; negative = bone missing
+static uint32_t offhand=0,pistol=0,second_pistol=0,expected_draw=3;
 static uint32_t mock_inventory=LUCIA_INVENTORY;
 static unsigned holster_calls=0,draw_calls=0,hide_calls=0,restore_calls=0,child_reads=0;
 static XINPUT_STATE mock_pad{};
@@ -53,7 +55,10 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         ++child_reads;auto& list=children[recid(a[1])];
         if(a[2]>=list.size())c->returns[0]=0;else std::memcpy(reinterpret_cast<void*>(a[3]),records.at(list[a[2]]).bytes.data(),128);
     }else if(n=="WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"){
-        if((!holstered&&a[3]==0)||(holstered&&((a[3]==9&&point_available)||(a[3]==10&&duplicate_point))))putguid(a[2],3);else c->returns[0]=0;
+        if(a[3]==10&&offhand)putguid(a[2],offhand);
+        else if(a[3]==2&&pistol)putguid(a[2],pistol);
+        else if(a[3]==3&&second_pistol)putguid(a[2],second_pistol);
+        else if((!holstered&&a[3]==0)||(holstered&&((a[3]==9&&point_available)||(a[3]==10&&duplicate_point))))putguid(a[2],3);else c->returns[0]=0;
     }else if(n=="WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH")c->returns[0]=0x5595784f;
     else if(n=="WEAPON::SET_CURRENT_PED_WEAPON"){
         assert(a[2]==0x5595784f && c->arg_count==8 && a[3]==(settings.stow_animation==0?1u:0u));
@@ -62,6 +67,12 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         assert(a[2]==9);if(a[3]&&restore_failure)return VISE_ERR_NOT_SUPPORTED;
         visible=a[3]!=0;if(visible)++restore_calls;else ++hide_calls;
     }else if(n=="ENTITY::DOES_ENTITY_EXIST"){}
+    else if(n=="ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME"){
+        assert(c->arg_count==3);c->returns[0]=head_height<0?0xFFFFFFFFu:a[2]==0x34C53E77u?1:a[2]==0x3EC3BB37u?2:a[2]==0xAFCE3373u?3:99;
+    }else if(n=="ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE"){
+        assert(c->arg_count==3&&a[2]>=1&&a[2]<=3);const float z=a[2]==1?50+head_height:a[2]==2?49.9f:50.1f;uint32_t bits{};
+        std::memcpy(&bits,&z,4);c->return_count=2;c->returns[0]=0x77;c->returns[1]=0xDEAD00000000ull|bits;
+    }
     else if(n=="ENTITY::GET_ENTITY_COORDS"){assert(c->arg_count==3&&a[2]==1);c->return_count=2;c->returns[0]=0x55;c->returns[1]=0x66;}
     else if(n=="OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"){
         assert(c->arg_count==6&&a[0]==0x55&&a[1]==0x66&&a[2]==0x40000000&&a[3]==PARACHUTE_MODEL&&a[4]==0);
@@ -74,7 +85,7 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
     else if(n=="PED::IS_PED_GETTING_INTO_A_VEHICLE"){assert(c->arg_count==2);if(!entry_probe_available)return VISE_ERR_NOT_SUPPORTED;c->returns[0]=entering;}
     else if(n=="PED::GET_VEHICLE_PED_IS_IN"){assert(c->arg_count==3&&a[2]==1);c->return_count=2;c->returns[0]=in_vehicle?0x1212:0;c->returns[1]=0;}
     else if(n=="WEAPON::SET_CURRENT_PED_WEAPON_BY_GUID"){
-        assert(c->arg_count==8&&recid(a[2])==3&&a[3]==(settings.retrieve_animation==0?1u:0u)&&a[7]==4);
+        assert(c->arg_count==8&&recid(a[2])==expected_draw&&a[3]==(settings.retrieve_animation==0?1u:0u)&&a[7]==4);
         assert(visible&&!hidden.active);++draw_calls;if(draw_success&&a[3])holstered=false;
     }else{std::cerr<<"unexpected native "<<n<<"\n";return VISE_ERR_INVALID_ARG;}
     return VISE_OK;
@@ -166,6 +177,7 @@ int main(){
         read_settings(legacy);assert(settings.keyboard.primary.key==VK_F1+7&&settings.keyboard.primary.alt);
     }
     settings=Settings{};
+    assert(settings.sling_without_bag);settings.sling_without_bag=false; // tested separately below
     // Non-forced holster waits for original back point and settling period.
     start_quick();for(int i=0;i<100&&quick.phase!=QuickPhase::WaitHolster;++i)advance_quick();
     assert(quick.phase==QuickPhase::WaitHolster&&!holstered&&visible);
@@ -497,6 +509,73 @@ int main(){
     mock_inventory=JASON_INVENTORY;children[6].clear();write32(records[6],0x38,0);attempt_refused();
     pack_shown(631,1);run_quick();assert(same_guid(hidden.bag,guid_at(records[631],0)));
     assert(restore_visibility());mock_inventory=LUCIA_INVENTORY;
+    // Sling: no bag at all, so the weapon goes on the back and stays visible.
+    assert(settings.dynamic_drawing);settings.dynamic_drawing=false; // tested separately below
+    settings.sling_without_bag=true;drop();pack_shown(630,0);pack_shown(631,0);
+    auto sling=[&](){
+        holstered=false;toggle_stow();
+        for(int i=0;i<100&&quick.phase!=QuickPhase::Idle;++i)advance_quick();
+    };
+    auto hc=holster_calls,dc=draw_calls;h=hide_calls;r=restore_calls;
+    sling();assert(slung.active&&!hidden.active&&visible&&holster_calls==hc+1);
+    holstered=true;check();assert(visible&&!hidden.active);
+    toggle_stow();assert(!slung.active&&draw_check.active&&draw_calls==dc+1&&hide_calls==h&&restore_calls==r);
+    holstered=false;draw_check.next={};advance_draw();assert(!draw_check.active);
+    // Weapon taken out normally: the next press slings again instead of drawing.
+    sling();assert(slung.active);sling();assert(slung.active&&holster_calls==hc+3&&draw_calls==dc+1);
+    // Gone from the body, ambiguous, or another character: never drawn.
+    holstered=true;point_available=false;toggle_stow();assert(!slung.active&&draw_calls==dc+1);point_available=true;
+    sling();holstered=true;duplicate_point=true;toggle_stow();assert(!slung.active&&draw_calls==dc+1);duplicate_point=false;
+    sling();holstered=true;mock_inventory=JASON_INVENTORY;toggle_stow();assert(!slung.active&&draw_calls==dc+1);
+    quick={};mock_inventory=LUCIA_INVENTORY;
+    // In a vehicle: no new sling, and an earlier one is kept until on foot.
+    in_vehicle=true;attempt_refused();in_vehicle=false;
+    sling();holstered=true;in_vehicle=true;toggle_stow();assert(slung.active&&draw_calls==dc+1);
+    in_vehicle=false;toggle_stow();assert(!slung.active&&draw_calls==dc+2);draw_check={};
+    // A bag that exists but is only in hand, or is unreadable, is still refused.
+    pickup();write32(records[5],0x24,HAND_BAG_SLOT);attempt_refused();write32(records[5],0x24,BAG_SLOT);
+    child_changes();attempt_refused();child_returns();
+    // With a bag or parachute the weapon is stowed as before.
+    run_quick();assert(!slung.active);assert(restore_visibility());
+    drop();pack_shown(630,1);run_quick();assert(!slung.active);assert(restore_visibility());pack_shown(630,0);
+    {std::istringstream off("[Gameplay]\nSlingWithoutBag=0\n");read_settings(off);}
+    assert(!settings.sling_without_bag);attempt_refused();pack_shown(630,1);
+    // Empty hands: the off hand first, then by stance and a duffel in the hand.
+    settings.dynamic_drawing=true;settings.sling_without_bag=true;pack_shown(630,0);
+    add(640,2,0x298d4e30,0x7a78c04d);add(641,2,0x9fcad864,0x7a78c04d);add(642,2,0x63701876,0x7a78c04d);
+    offhand=640;pistol=641;second_pistol=642;holstered=true;
+    auto press_draws=[&](uint32_t weapon){
+        const auto draws=draw_calls,holsters=holster_calls;expected_draw=weapon?weapon:3;draw_check={};toggle_stow();
+        for(int i=0;i<200&&quick.phase!=QuickPhase::Idle;++i)on_tick(nullptr,0);
+        assert(quick.phase==QuickPhase::Idle&&draw_calls==draws+(weapon?1u:0u)&&holster_calls==holsters&&visible&&!hidden.active);
+        quick={};draw_check={};expected_draw=3;
+    };
+    pad_connected=false;on_tick(nullptr,0);
+    // The first press finds the bag container over several ticks; later ones do not.
+    bag_container={};press_draws(640);assert(same_guid(bag_container.guid,guid_at(records[4],0)));
+    {const auto draws=draw_calls;expected_draw=640;toggle_stow();assert(draw_calls==draws+1);draw_check={};}
+    head_height=0.95f;press_draws(640);offhand=0;          // crouched
+    press_draws(641);head_height=1.4f;press_draws(3);      // crouched, standing
+    head_height=-1;press_draws(3);head_height=1.4f;        // unknown stance = standing
+    assert(read_text(local_log_path).find("crouched=0 duffelInHand=0 carried (point=type): 2=9FCAD864 3=63701876 9=298D4E30")!=std::string::npos);
+    // Duffel in the off hand: pistol first while standing. On the back: no change.
+    pickup();press_draws(3);write32(records[5],0x24,HAND_BAG_SLOT);press_draws(641);
+    pistol=0;press_draws(3);pistol=641;write32(records[5],0x24,BAG_SLOT);drop();
+    // Another character's container is never used; a failed search still draws.
+    bag_container={JASON_INVENTORY,guid_at(records[6],0)};press_draws(3);
+    assert(bag_container.inventory==LUCIA_INVENTORY);
+    bag_container={};write32(records[1],0x10,0x1);press_draws(3);write32(records[1],0x10,INVENTORY_ROOT_HASH);
+    // Fallbacks, vehicle and the setting.
+    point_available=false;press_draws(641);pistol=0;press_draws(642);second_pistol=0;press_draws(0);
+    pistol=641;in_vehicle=true;press_draws(0);in_vehicle=false;point_available=true;
+    settings.dynamic_drawing=false;press_draws(0);
+    sling();assert(slung.active);holstered=true;press_draws(3);
+    {std::istringstream on("[Gameplay]\nDynamicDrawing=1\n");read_settings(on);}assert(settings.dynamic_drawing);
+    offhand=640;sling();assert(slung.active);holstered=true;press_draws(640);assert(!slung.active);
+    pad_connected=true;pad_next_scan={};mock_pad={};on_tick(nullptr,0);
+    // With a pack, a stowed weapon is still retrieved first.
+    pack_shown(630,1);offhand=640;pistol=641;run_quick();toggle_stow();assert(!hidden.active&&draw_check.active);draw_check={};offhand=pistol=0;
+    settings.sling_without_bag=false;
     // A hot-loaded copy releases a weapon hidden by the build it replaced.
     visible=false;hot_loaded=true;first_tick=true;on_tick(nullptr,0);assert(visible);
     visible=false;hot_loaded=false;first_tick=true;on_tick(nullptr,0);assert(!visible);visible=true;
@@ -515,5 +594,5 @@ int main(){
     pad_connected=true;pad_next_scan={};mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;
     on_tick(nullptr,0);assert(pad_index==0&&quick.phase==QuickPhase::Idle);
     vise_plugin_shutdown(&host);
-    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack\n";
+    std::cout<<"PASS: ownership for both characters and bag variants, partner-only/both-bags, manual path, handoff, unknown/ambiguous owner, animated/instant draw, entry/exit, input and identity guards, timestamped log rotation, refusal diagnostics, portable bag discovery, back-anchor scan, two-slot selection, any back bag type, vehicle hand-slot carry, hand removal, slot swap, storage and manual identity guards, parachute backpack, visible sling, dynamic drawing\n";
 }

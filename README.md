@@ -12,6 +12,8 @@ Turn your duffel into an extra way to carry your gear around Vice City. Sling yo
 ## Features
 
 - Stow a longarm while carrying a duffel bag or wearing a visible parachute.
+- With no bag, the same button slings the weapon visibly on your back and draws it again.
+- Dynamic drawing: with empty hands, the button picks a weapon by stance and by what is in your off hand.
 - Retrieve the same weapon with its ammunition and attachments intact.
 - Optional native sling and unsling animation requests, for a more natural transition.
 - Keep your stow state when getting into and out of vehicles, and restore weapon visibility when you drop or store the bag.
@@ -54,6 +56,12 @@ bin/
 3. Press **F12** on the keyboard, or **LT + D-pad Down** on your controller.
 4. Press the same combination again to retrieve your weapon.
 
+Without a duffel or parachute, the same button slings the weapon on your back in plain sight. Press it again to draw it. This works on foot only.
+
+### Dynamic drawing
+
+With empty hands, the button also draws a weapon you put away yourself, chosen to suit the situation: the off-hand long gun always comes first. Standing, the long gun on your back is next, then your pistol. Crouched, or with a duffel in your off hand, the pistol is next instead. Set `DynamicDrawing=0` to turn this off.
+
 If you draw the weapon normally using the weapon wheel, CarryAll releases its stow state automatically. If you drop the bag, put it in your vehicle's trunk or hide the parachute, your slung weapon becomes visible again. With both on, CarryAll uses the duffel.
 
 ### Default controls
@@ -73,6 +81,8 @@ RetrieveMode=0
 StowAnimation=1
 RetrieveAnimation=1
 ParachuteAsBackpack=1
+SlingWithoutBag=1
+DynamicDrawing=1
 ResumeAfterVehicle=1
 ```
 
@@ -82,6 +92,8 @@ ResumeAfterVehicle=1
 | `StowAnimation` | `0` = instant; `1` = request animated sling |
 | `RetrieveAnimation` | `0` = instant; `1` = request animated unsling (Draw mode only) |
 | `ParachuteAsBackpack` | `0` = duffels only; `1` = a visible parachute also allows stowing |
+| `SlingWithoutBag` | `0` = do nothing without a bag; `1` = sling the weapon visibly instead |
+| `DynamicDrawing` | `0` = only draw what the button put away; `1` = with empty hands, draw a carried weapon chosen by stance and off hand |
 | `ResumeAfterVehicle` | `0` = disabled; `1` = preserve stow intent through vehicle transitions |
 | `InputMode` (keyboard and controller separately) | `0` = two-button combination; `1` = hold; `2` = double tap; `3` = single button |
 
