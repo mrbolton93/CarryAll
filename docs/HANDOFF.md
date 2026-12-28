@@ -1,5 +1,5 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-27 | source milestone v0.3.7 | built on Windows and live-tested on Larp More Better**
+**Prepared 2026-12-27 | source milestone v0.4.0 | mock-tested only; v0.3.7 is the last build tested live**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
@@ -101,7 +101,7 @@ prefix through resolve_native_name; no newer slots needed.
 Build script uses CMake with Visual Studio x64, source project version and
 C++20; CMake can locate SDK via -DCARRYALL_SDK_DIR. Output is
 `build\Release\CarryAll.asi`, copied to
-`releases\v0.3.7\CarryAll.asi`. Release includes default/config copy if not
+`releases\v0.4.0\CarryAll.asi`. Release includes default/config copy if not
 already present. Do not overwrite active player config. Keep old releases.
 Build.ps1 does not auto-install into the game. For source-only repository tree
 use the separately acquired SDK or -SdkDir pointing to the SDK root.
@@ -109,7 +109,7 @@ use the separately acquired SDK or -SdkDir pointing to the SDK root.
 Optional host test (not a game test):
 ```powershell
 $sdk = "$PWD\sdk\VISE-Offline-Luau-0.1.0-windows-x64"
-$plugin = (Resolve-Path ".\releases\v0.3.7\CarryAll.asi").Path
+$plugin = (Resolve-Path ".\releases\v0.4.0\CarryAll.asi").Path
 & "$sdk\bin\vise-sdk-host.exe" "$plugin"
 Write-Host "Exit code: $LASTEXITCODE"
 ```
@@ -157,6 +157,7 @@ or issue closure.
 | 0.3.5 | Unique back slot selection independent of secondary bag, identity-bound manual/quick stow, explicit placement swaps restore, expanded read-only diagnostic report. Live tests passed except vehicles; see 0.3.6. |
 | 0.3.6 | v0.3.5 live tests passed except vehicles: entry moves the worn bag to the hand slot, which cleared the stow. Keep the original bag's stow through confirmed vehicle transitions. Mock, Windows build and live tests passed for both characters. |
 | 0.3.7 | Live test reproduced refusal of an unlisted bag type (970D49AE). Removed the hash allowlist; owner, container and back slot decide. Mock, Windows build and live tests passed. |
+| 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Mock tests passed; Windows build and live tests pending. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -240,6 +241,8 @@ also have a distinct hand-slot record; enumerate no more than two; GUIDs
 nonzero/distinct, consistent parent, no duplicate/unknown slots. A hand-only
 record never qualifies, whatever its hash. Bag types differ by source, so never
 reintroduce a hash allowlist.
+v0.4.0 parachute: only if no back duffel verifies. Exactly one controlled-branch
+record 02874CE7 / C4DE1C03 with equipped byte 1; the stow is bound to that GUID.
 Per-tick revalidation chooses by slot, not enumeration order. A replacement
 bag does not automatically inherit stow. No new native signature or settings.
 The developer documentation should not claim true firearm storage.
@@ -256,6 +259,7 @@ The developer documentation should not claim true firearm storage.
 | Back-worn bag slot | 2A0DE6F6 |
 | Hand-carried bag slot | 42ED18B0 |
 | Observed loot bag item hashes | 0F8B3AA4, 8C703474 (both can occupy either carried slot), 970D49AE (back slot); not exhaustive |
+| Parachute item hash / slot | 02874CE7 / C4DE1C03, visible when byte 0x28 is 1 |
 | Observed 2-slot vehicle storage hash | 37055C7C |
 | Observed 10-slot vehicle storage hash | C6986959 |
 | Observed vehicle container slot | 23C538BE |
@@ -375,7 +379,9 @@ cause, not confirmed by the reporter.
 2. Not yet covered live: hand-only refusal beyond a few seconds, a slot swap
    while stowed, trunk-only bags on v0.3.7, and other runners.
 3. The trigger for Lucia's earlier slot swap is still unknown.
-4. Later features are listed in ROADMAP.md and each needs separate approval. Do
+4. Build and live-test v0.4.0: stow, retrieve, hide pack, duffel plus pack,
+   vehicles, jump and canopy, both characters, setting off.
+5. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.
 

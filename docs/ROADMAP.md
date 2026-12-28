@@ -19,9 +19,8 @@
 ## Planned
 
 - [ ] v0.4.0: stow with a visible parachute pack worn, as a backpack option
-      (player request). Detection should be read-only, with an INI switch. Still
-      to find: how the game records a worn and a hidden parachute, and whether it
-      can be worn with a long gun or a duffel.
+      (player request). Detection should be read-only, with an INI switch.
+      Implemented and mock-tested; Windows build and live tests are pending.
 - [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs
       separate approval, because it adds an item. Still to find: whether the
       game keeps an empty bag. Test on a backup save.

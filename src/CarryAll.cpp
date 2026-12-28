@@ -1,4 +1,4 @@
-// CarryAll v0.3.7 - one-key virtual stow, with read-only inventory diagnostics.
+// CarryAll v0.4.0 - one-key virtual stow, with read-only inventory diagnostics.
 // VISE 1.1 ABI prefix; no native inventory mutations.
 #include <windows.h>
 #include <Xinput.h>
@@ -29,7 +29,7 @@
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.3.7";
+constexpr auto VERSION = "0.4.0";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -56,6 +56,10 @@ constexpr uint32_t STORAGE_CONTAINER_LARGE = 0xC6986959u;
 constexpr uint32_t MAX_CARRIED_BAGS = 2;
 constexpr uint32_t BAG_PARENT_HASH = 0xADD53A2Du;
 constexpr uint32_t BAG_PARENT_SLOT = 0x5E21B84Fu;
+// tool_parachute_backpack in the character's SLOTID_TOOL list. The record always
+// exists; live snapshots show its equipped byte is 1 only while the pack is visible.
+constexpr uint32_t PARACHUTE_HASH = 0x02874CE7u;
+constexpr uint32_t TOOL_SLOT = 0xC4DE1C03u;
 constexpr uint32_t MAX_RECORDS = 8192;
 constexpr uint32_t MAX_PROBES = 32768;
 constexpr uint32_t MAX_CHILDREN = 8192;
@@ -140,8 +144,8 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.3.7 - edit the INI beside CarryAll.asi with the game closed.
-; 0 = Disabled, 1 = Enabled (for Enabled and ResumeAfterVehicle).
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.4.0 - edit the INI beside CarryAll.asi with the game closed.
+; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
 RetrieveMode=0
@@ -149,6 +153,8 @@ RetrieveMode=0
 StowAnimation=1
 ; RetrieveAnimation: 0 = Instant, 1 = Request native animated draw (Draw mode only).
 RetrieveAnimation=1
+; ParachuteAsBackpack: 1 = A visible parachute on your back also allows stowing.
+ParachuteAsBackpack=1
 ResumeAfterVehicle=1
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
 VisibilityCheckMs=250
@@ -224,7 +230,7 @@ struct Settings {
     Hotkey snapshot{'K',true,true,false,"Ctrl+Shift+K"};
     Hotkey cancel{'L',true,true,false,"Ctrl+Shift+L"};
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
-    bool resume_after_vehicle=true;
+    bool resume_after_vehicle=true, parachute_backpack=true;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -519,6 +525,7 @@ void read_settings(std::istream& input) {
             else if (key=="STOWANIMATION") valid=parse_int(value,settings.stow_animation,0,1);
             else if (key=="RETRIEVEANIMATION") valid=parse_int(value,settings.retrieve_animation,0,1);
             else if (key=="RESUMEAFTERVEHICLE") valid=parse_bool(value,settings.resume_after_vehicle);
+            else if (key=="PARACHUTEASBACKPACK") valid=parse_bool(value,settings.parachute_backpack);
             else if (key=="VISIBILITYCHECKMS")
                 valid=parse_int(value,settings.visibility_check_ms,50,1000);
             else if (key=="HOLSTERTIMEOUTMS")
@@ -605,7 +612,8 @@ void log_bindings() {
         c.primary_label+(c.timing.mode==0?" + "+c.secondary_label:"")+" ("+mode_label(c.timing.mode)+")":
         std::string("disabled"))+" | RetrieveMode="+std::to_string(settings.retrieve_mode)+
         " | StowAnimation="+std::to_string(settings.stow_animation)+
-        " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)).c_str());
+        " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)+
+        " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -813,7 +821,7 @@ bool same_guid(const Guid& a, const Guid& b) {
 // Bag records may be regenerated and back/hand slots can swap. Verify the
 // persistent owner/container and select its unique back-slot child each time.
 enum class BagStatus { Present, ParentReadFailed, ParentChanged, WrongOwner, OwnerUnverified, Empty,
-                       Ambiguous, ChildReadFailed, ChildChanged, BackMissing, UnexpectedSlot, InvalidChild };
+                       Ambiguous, ChildReadFailed, ChildChanged, BackMissing, UnexpectedSlot, InvalidChild, ParachuteHidden };
 // Ownership is checked even for cached parents, manual stow and vehicle resume.
 // The observed GUIDs are session-specific. Use structural hashes and the
 // current inventory ID, then positively verify the ancestry with read-only calls.
@@ -898,8 +906,35 @@ BagStatus bag_status(uint32_t inventory,const Guid& parent,Guid& bag,
     bag=seen_back;
     return back_valid?BagStatus::Present:BagStatus::ChildChanged;
 }
+bool is_parachute(const Record& rec) {
+    return u32(rec.bytes.data()+0x10)==PARACHUTE_HASH &&
+           u32(rec.bytes.data()+0x24)==TOOL_SLOT;
+}
+// A parachute has no container: its record sits directly on the character
+// branch, so a parachute stow uses the item's own GUID as both parent and bag.
+BagStatus parachute_status(uint32_t inventory,const Guid& pack,Guid& bag) {
+    bag={};
+    Record record{};
+    if (!read_item(inventory,pack,record)) return BagStatus::ParentReadFailed;
+    if (!same_guid(guid_at(record,0),pack) || !is_parachute(record))
+        return BagStatus::ParentChanged;
+    const auto owner=bag_owner(inventory,record);
+    if (owner==BagOwner::Other) return BagStatus::WrongOwner;
+    if (owner!=BagOwner::Owned) return BagStatus::OwnerUnverified;
+    if (record.bytes[0x28]!=1) return BagStatus::ParachuteHidden;
+    bag=pack;
+    return BagStatus::Present;
+}
+// Checks whichever carrier a stow was bound to: a duffel container or a parachute.
+BagStatus carrier_status(uint32_t inventory,const Guid& parent,Guid& bag,
+                         BagObservation* observation=nullptr) {
+    Record record{};
+    if (settings.parachute_backpack && read_item(inventory,parent,record) && is_parachute(record))
+        return parachute_status(inventory,parent,bag);
+    return bag_status(inventory,parent,bag,observation);
+}
 bool carried_bag(uint32_t inventory,const Guid& parent,Guid& bag) {
-    return bag_status(inventory,parent,bag)==BagStatus::Present;
+    return carrier_status(inventory,parent,bag)==BagStatus::Present;
 }
 const char* bag_status_text(BagStatus status) {
     switch (status) {
@@ -915,6 +950,7 @@ const char* bag_status_text(BagStatus status) {
         case BagStatus::BackMissing:return "back slot empty (hand bag only)";
         case BagStatus::UnexpectedSlot:return "unexpected carried bag slot";
         case BagStatus::InvalidChild:return "invalid child identity or parent";
+        case BagStatus::ParachuteHidden:return "parachute not visible";
         default:return "unknown bag status";
     }
 }
@@ -1089,7 +1125,7 @@ void maintain_visibility() {
     }
     Guid bag{},point{};
     BagObservation observed{};
-    const auto status=bag_status(id,hidden.parent,bag,&observed);
+    const auto status=carrier_status(id,hidden.parent,bag,&observed);
     const bool bag_ok=status==BagStatus::Present;
     const auto hands=hands_state(lo,hi,hidden.weapon);
     const auto vehicle=settings.resume_after_vehicle?vehicle_state(lo,hi):VehicleState::OnFoot;
@@ -1296,8 +1332,8 @@ enum class QuickPhase { Idle, Ascend, Enumerate, WaitHolster };
 struct Quick {
     QuickPhase phase=QuickPhase::Idle;
     uint64_t lo{}, hi{};
-    uint32_t inventory{}, ascents{}, probes{}, matches{}, owner_branches{};
-    Guid target{}, parent{}, bag{};
+    uint32_t inventory{}, ascents{}, probes{}, matches{}, owner_branches{}, parachutes{};
+    Guid target{}, parent{}, bag{}, parachute{};
     Record root{};
     std::unordered_set<std::string> seen, ancestors;
     std::deque<Pending> queue;
@@ -1402,6 +1438,10 @@ bool queue_shallow(const Record& record,uint32_t depth) {
             quick.parent=guid;
             quick.matches=count; // initial count only; live slot validation follows
         }
+        if (settings.parachute_backpack && is_parachute(record) && record.bytes[0x28]==1) {
+            ++quick.parachutes;
+            quick.parachute=guid;
+        }
         return true;
     }
     if (count>MAX_QUICK_PROBES) return false;
@@ -1414,10 +1454,12 @@ void request_holster() {
     if (quick.owner_branches!=1) {
         stop_quick("[CarryAll] Stow refused: controlled-character branch not found"); return;
     }
-    if (zero_guid(quick.parent)) {
+    // The duffel is checked first; a visible parachute is only the fallback.
+    const bool parachute=quick.parachutes==1;
+    if (zero_guid(quick.parent) && !parachute) {
         stop_quick("[CarryAll] Stow refused: expected bag container not found"); return;
     }
-    if (!quick.matches) {
+    if (!quick.matches && !parachute) {
         stop_quick("[CarryAll] Stow refused: controlled-character bag container empty"); return;
     }
     if (!quick_same_player()) {
@@ -1433,11 +1475,18 @@ void request_holster() {
         stop_quick("[CarryAll] Stow refused: target not in hands or attachment probe unavailable"); return;
     }
     BagObservation observed{};
-    const auto status=bag_status(quick.inventory,quick.parent,bag,&observed);
+    auto status=quick.matches?bag_status(quick.inventory,quick.parent,bag,&observed):BagStatus::Empty;
     if (observed.container_read)
         log(("[CarryAll] Verified-path container: "+describe_record(observed.container)).c_str());
     for (uint32_t i=0;i<observed.observed_count;++i)
         log(("[CarryAll] Bag child observed: "+describe_record(observed.children[i])).c_str());
+    const bool use_parachute=status!=BagStatus::Present && parachute;
+    if (use_parachute) {
+        if (quick.matches) log(("[CarryAll] Duffel not usable: "+std::string(bag_status_text(status))+
+            "; checking parachute").c_str());
+        quick.parent=quick.parachute;
+        status=parachute_status(quick.inventory,quick.parachute,bag);
+    }
     if (status!=BagStatus::Present) {
         stop_quick(("[CarryAll] Stow refused: bag validation: "+std::string(bag_status_text(status))).c_str());
         return;
@@ -1462,9 +1511,9 @@ void request_holster() {
     auto now=std::chrono::steady_clock::now();
     quick.next=now;
     quick.deadline=now+std::chrono::milliseconds(settings.holster_timeout_ms);
-    log((std::string(settings.stow_animation==1?
-        "[CarryAll] Owned back duffel verified; animated holster requested":
-        "[CarryAll] Owned back duffel verified; instant holster requested")+
+    log((std::string(use_parachute?"[CarryAll] Visible parachute verified; ":
+                                   "[CarryAll] Owned back duffel verified; ")+
+        (settings.stow_animation==1?"animated":"instant")+" holster requested"+
         " parent="+guid_text(quick.parent)+" back="+guid_text(quick.bag)).c_str());
 }
 void advance_quick() {
@@ -1586,6 +1635,7 @@ bool write_bag_report(const char* status, uint32_t& count) {
         if (bag_item_hash(hash)) add_signal("known_bag_hash");
         if (slot==BAG_SLOT) add_signal("known_bag_slot");
         if (slot==HAND_BAG_SLOT) add_signal("known_hand_slot");
+        if (is_parachute(r)) add_signal(r.bytes[0x28]==1?"parachute_visible":"parachute_not_visible");
         if (is_observed_storage(r)) add_signal("observed_storage_container");
         if (hash==BAG_PARENT_HASH) add_signal("known_container_hash");
         if (slot==BAG_PARENT_SLOT) add_signal("known_container_slot");
@@ -1957,7 +2007,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.3.7 initialized (any back bag revision)");
+    log("[CarryAll] ASI v0.4.0 initialized (back bag or visible parachute)");
     return VISE_OK;
 }
 

@@ -11,7 +11,7 @@ Turn your duffel into an extra way to carry your gear around Vice City. Sling yo
 
 ## Features
 
-- Stow a longarm while carrying a duffel bag.
+- Stow a longarm while carrying a duffel bag or wearing a visible parachute.
 - Retrieve the same weapon with its ammunition and attachments intact.
 - Optional native sling and unsling animation requests, for a more natural transition.
 - Keep your stow state when getting into and out of vehicles, and restore weapon visibility when you drop or store the bag.
@@ -49,12 +49,12 @@ bin/
 
 ## How to play
 
-1. Pick up a duffel bag and carry it on your character.
+1. Carry a duffel bag on your back, or wear a parachute and keep it visible.
 2. Draw the longarm you want to stow.
 3. Press **F12** on the keyboard, or **LT + D-pad Down** on your controller.
 4. Press the same combination again to retrieve your weapon.
 
-If you draw the weapon normally using the weapon wheel, CarryAll releases its stow state automatically. If you drop the bag or put it in your vehicle's trunk, your slung weapon becomes visible again.
+If you draw the weapon normally using the weapon wheel, CarryAll releases its stow state automatically. If you drop the bag, put it in your vehicle's trunk or hide the parachute, your slung weapon becomes visible again. With both on, CarryAll uses the duffel.
 
 ### Default controls
 
@@ -72,6 +72,7 @@ Close the game and edit `CarryAll.ini` with any text editor. All input modes and
 RetrieveMode=0
 StowAnimation=1
 RetrieveAnimation=1
+ParachuteAsBackpack=1
 ResumeAfterVehicle=1
 ```
 
@@ -80,6 +81,7 @@ ResumeAfterVehicle=1
 | `RetrieveMode` | `0` = draw the original weapon; `1` = restore it to your back without drawing |
 | `StowAnimation` | `0` = instant; `1` = request animated sling |
 | `RetrieveAnimation` | `0` = instant; `1` = request animated unsling (Draw mode only) |
+| `ParachuteAsBackpack` | `0` = duffels only; `1` = a visible parachute also allows stowing |
 | `ResumeAfterVehicle` | `0` = disabled; `1` = preserve stow intent through vehicle transitions |
 | `InputMode` (keyboard and controller separately) | `0` = two-button combination; `1` = hold; `2` = double tap; `3` = single button |
 
@@ -87,10 +89,10 @@ Restart after making changes. If a binding conflicts with the game or another mo
 
 ## Compatibility and current limits
 
-- CarryAll currently requires one verified duffel worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. Any bag type worn on the back is accepted; stow is refused if the bag records are incomplete or ambiguous.
+- CarryAll currently requires a verified duffel or visible parachute worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. A parachute that is owned but hidden does not count. Any bag type worn on the back is accepted; stow is refused if the bag records are incomplete or ambiguous.
 - Stow is virtual: it changes the weapon's visibility while preserving your original inventory item. It does not create an additional weapon slot or transfer a firearm to the bag's loot inventory. It does not disable the game's wanted system.
 - Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 to v0.3.7. Other runners have not been tested.
-- Backpacks, additional loot capacity and partner weapon handoffs are planned rather than included in this release.
+- Custom backpacks, additional loot capacity and partner weapon handoffs are planned rather than included in this release.
 - For offline, single-player use only. No multiplayer support is claimed.
 
 If something stops working, use **Ctrl + Shift + P** to cancel stow and restore visibility. Check `CarryAll.log` beside the ASI, or `vise.log`, for `[CarryAll]` messages; a refused stow logs its reason. To uninstall, restore visibility in-game, close the game, and remove `CarryAll.asi` and optionally `CarryAll.ini` from the VISE plugins folder.
@@ -120,13 +122,13 @@ Place the extracted SDK under `sdk/VISE-Offline-Luau-0.1.0-windows-x64/`, or pas
 .\build.ps1 -Generator "Visual Studio 17 2022"
 ```
 
-The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.3.7/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
+The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.4.0/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
 
 ```powershell
 Compress-Archive -LiteralPath @(
-    '.\releases\v0.3.7\CarryAll.asi',
+    '.\releases\v0.4.0\CarryAll.asi',
     '.\CarryAll.ini'
-) -DestinationPath '.\releases\CarryAll-v0.3.7-windows-x64.zip' -Force
+) -DestinationPath '.\releases\CarryAll-v0.4.0-windows-x64.zip' -Force
 ```
 
 Do not publish the package until it has passed a real Windows SDK build and in-game testing. The repository is source-only; prebuilt release archives are separate.

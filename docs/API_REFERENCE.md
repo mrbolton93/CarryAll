@@ -31,7 +31,6 @@ Use VISE_PLUGIN_ENTRY / VISE_PLUGIN_SHUTDOWN. Verify ABI major/minor and prefix 
 - _INVENTORY_MOVE_INVENTORY_ITEM, _INVENTORY_SWAP_INVENTORY_ITEM, _INVENTORY_UNEQUIP_ITEM, _IS_WEAPON_A_LONGARM: names/hashes known, signatures and effects not verified. Do not invoke blindly.
 - _INVENTORY_GET_ITEM_QUANTITY_WITH_GUID: name exists, signature unverified; do not invoke in this version.
 - Bag-specific natives not found by name.
-- Parachute gear slot exists in the wheel; backpack model reuse is a hypothesis.
 
 ## Inventory record layout
 
@@ -141,3 +140,20 @@ Observed back-slot item hashes so far: 0F8B3AA4, 8C703474 and 970D49AE. Assume
 there are more. Eligibility uses owner branch, container ADD53A2D / 5E21B84F and
 slot 2A0DE6F6; the known hashes remain only as diagnostic report signals. The
 snapshot candidate column now means any record in the back slot.
+
+## Parachute record (v0.4.0)
+
+Five complete Jason snapshots on 2026-12-27, long gun carried and no duffel, in
+the order no pack, no pack, visible, visible, hidden. Of 2179 records, one byte
+changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
+0, 0, 1, 1, 0. The gun stayed on point 9 with the pack visible.
+
+- C4DE1C03 is `SLOTID_TOOL` (SDK header). 02874CE7 matches the JOAAT of
+  `tool_parachute_backpack`; crowbar, slim jim and screwdriver names match other
+  records in that slot. The names are hash matches, not read from the game.
+- The record is a direct child of each character branch (4F31C2D3) and exists
+  whether or not the pack is shown, so only the flag shows a visible pack.
+- The item GUID stayed the same across those five snapshots. In an earlier
+  session Lucia's GUID changed when the flag turned on.
+- Not measured yet: the flag while falling, with the canopy open, after
+  landing, and in vehicles.

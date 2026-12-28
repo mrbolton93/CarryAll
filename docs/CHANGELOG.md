@@ -3,6 +3,19 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## v0.4.0 — parachute as a backpack (not released)
+
+- A visible parachute now allows stowing, using the same button as a duffel. A
+  duffel on the back is used first if both are worn. Player request.
+- Live snapshots (no pack, visible, hidden) changed one byte: the equipped flag
+  of `tool_parachute_backpack`. Detection is read-only and uses that flag,
+  because the item record exists even when the pack is not shown.
+- Hiding or removing the parachute makes a stowed weapon visible again.
+- New `ParachuteAsBackpack` setting, on by default. Existing INIs without it
+  use the default. Snapshot bag reports mark the parachute.
+- Mock tests pass. Windows build and live tests are pending, including opening
+  the parachute, free fall and vehicles.
+
 ## v0.3.7 — accept any bag worn on the back
 
 - v0.3.6 live test: two bags from new sources were refused. Both had item hash
