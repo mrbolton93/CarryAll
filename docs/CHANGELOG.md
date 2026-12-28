@@ -37,6 +37,12 @@ version; later entries record the results.
   New `SlingWithoutBag` setting, on by default. Live-tested on Larp More Better.
   It uses the existing holster and draw calls and never changes visibility. A bag
   that is only in hand, unreadable or ambiguous is still refused. On foot only.
+- With empty hands, the button now draws a carried weapon in this order: off-hand
+  long gun, back long gun, pistol. Maintainer request. New `EmptyHandDraw`
+  setting, on by default; 0 turns it off. A weapon that the button just put away
+  still comes first. Mock-tested; live test pending.
+- Choosing by ammo percentage was measured but not used: loaded rounds and
+  magazine size read correctly for holstered weapons and matched the screen.
 - `build.ps1 -Install` copies the built ASI into the runner. A copy hot-loaded by
   VISE makes the back weapon visible once, because a reload forgets a stow.
 
