@@ -136,4 +136,4 @@ CarryAll's original software is licensed under the [MIT License](LICENSE).
 The empty duffel contains code adapted from Stash Bag, Kerosene and Smart Trunk; see [Third-party notices](THIRD_PARTY_NOTICES.md).
 Third-party game assets and SDK materials remain subject to their respective licenses and rights.
 
-VIper proof-of-ownership code grant user mrbolton93 all permissions (0afb868e4696)
+VIper proof-of-ownership code grant user mrbolton93 all permissions (44d271531dfc)
