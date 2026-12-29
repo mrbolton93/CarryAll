@@ -3,14 +3,21 @@
 // put one EMPTY duffel into the trunk of the player's own car. The player then takes
 // it out with the game's normal trunk menu, and from there it is an ordinary bag.
 //
-// It only ever adds: no bag is removed, moved or emptied here. It adds nothing while a
-// bag is worn, while the trunk holds an empty bag already, or when the trunk is full.
+// It adds nothing while a bag is worn, while the trunk holds an empty bag already, or
+// when the trunk is full: the game accepts one bag too many, but it never appears.
+// When the player comes to the car WITH a bag, the empty duffel
+// is removed again, so it does not take the place that bag needs.
+//
+// When the player drops an empty duffel, the game keeps counting it as carried. That
+// leftover is removed too, once the bag was seen on the player and then lying loose. The
+// bag on the ground goes with it: nobody could pick it up, and its icon would stay.
+// Nothing else is ever removed, and never a duffel with something inside.
 //
 // It calls functions inside the game by address. Those fit one game version (1.0.2.1),
 // so the version and the first bytes of every function are compared first; with any
-// other version the feature stays off. Addresses, bytes, layout and call order come
+// other version the feature stays off. ask_real_game() and its addresses are adapted
 // from two MIT projects: Maxello1/kerosene-stash-bag and ACDevkit/Kerosene
-// (wallet.cpp). Finding the car's trunk follows Smart Trunk by Jonas (MIT).
+// (wallet.cpp). The removal was read from the game's own code. Finding the car's trunk follows Smart Trunk by Jonas (MIT).
 // How all this was found: docs/EMPTY_DUFFEL.md.
 //
 // CarryAll.cpp includes this inside its private namespace.
@@ -18,7 +25,26 @@
 
 namespace trunk_duffel {
 
-constexpr uint32_t BAG_ITEM = 0x970D49AEu;         // brown stash bag, seen on the back in snapshots
+// Every duffel in the game: the item type decides the color. All 15 were worn in the
+// game. An empty one of any of these may be removed, even if the game itself put it there.
+// The list comes from ACDevkit/Kerosene (MIT).
+constexpr std::array<uint32_t, 15> BAG_ITEMS{
+    0x970D49AEu,     // brown
+    CANDIDATE_HASH,  // blue and red, Swinger Club
+    SECOND_BAG_HASH, // black
+    0x1D37D4E9u,     // pink
+    0x352A05E1u,     // gray
+    0x48AF2CEBu,     // green
+    0x5E735873u,     // blue and red
+    0x7B719277u,     // light gray
+    0x8F43B903u,     // burgundy
+    0xAE2777E2u,     // light green camo
+    0xBD1414A3u,     // red and green floral
+    0xCAF9B06Eu,     // brown pattern
+    0xDFFCDA74u,     // pink and purple cheetah
+    0xEAC6F008u,     // red and black
+    0xFAE51158u};    // pink and red, Eris
+bool is_duffel(uint32_t item) { return std::find(BAG_ITEMS.begin(), BAG_ITEMS.end(), item) != BAG_ITEMS.end(); }
 constexpr uint32_t GAME_VERSION = 0x6AF783D4u;     // build time stored in the 1.0.2.1 executable
 constexpr uint64_t GAME_SIZE = 0x0B06D000u;
 constexpr uint32_t TRUNK_SLOT = 0x23C538BEu;       // a vehicle's trunk
@@ -31,11 +57,23 @@ constexpr TrunkSize TRUNK_SIZES[]{{0x37055C7Cu, 2}, {0x53511513u, 4}, {0xD9F8226
 constexpr auto LOOK_EVERY = std::chrono::milliseconds(500);
 constexpr auto ANSWER_TIME = std::chrono::seconds(10); // how long an accepted bag may take to appear
 constexpr auto SHORT_LIFE = std::chrono::seconds(60);  // a bag gone sooner than this counts as a failure
+constexpr auto LOOSE_TIME = std::chrono::seconds(3);   // how long a bag must lie loose to count as dropped
+// The duffel as an object in the world: MurmurHash3 of "prop_am_con_bag_player_duffle_01a",
+// a name from the object list of ACDevkit/Kerosene (MIT).
+constexpr uint64_t DUFFEL_MODEL = 0xCC8B2EC5037E818Dull;
 constexpr unsigned MOST_FAILURES = 3;                  // then off until the game restarts
 
 enum class Answer { Accepted, Refused, Error };
 // "Put one `item` into `slot` of the record `parent`."
 using AskGame = Answer (*)(uint64_t base, uint32_t inventory, const Guid& parent, uint32_t item, uint32_t slot);
+
+// What the game's own object for an item says. For the log, and to know if removing is allowed.
+struct ItemLook { uint32_t flags = 0, kind = 0, owner = 0, table = 0; const char* missing = "no inventory"; bool found = false; };
+// "Take one of this item away." NotAllowed: the game would drop the request later, so none is sent.
+enum class Removal { Accepted, Refused, NotAllowed, NotFound, Error };
+using AskRemoval = Removal (*)(uint64_t base, uint32_t inventory, const Guid& bag, ItemLook& look);
+constexpr uint32_t DROPPED = 0x8C646009u;              // hash of "dropped", the reason the game gives
+constexpr uint32_t CANNOT_REMOVE = 0x9u;               // either of these type flags blocks a removal
 
 void say(const std::string& text) { log(("[CarryAll] Empty duffel: " + text).c_str()); }
 
@@ -50,7 +88,9 @@ constexpr Function SUBMIT_BODY{0x01B111B0, {0x41,0x56,0x56,0x57,0x53,0x48,0x81,0
 constexpr Function DESTROY{0x00BFE920, {0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xEC,0x20,0x48}};
 constexpr Function LOCK{0x00004B40, {0x41,0x57,0x41,0x56,0x56,0x57,0x55,0x53,0x48,0x83,0xEC,0x28}};
 constexpr Function UNLOCK{0x04D9DAB0, {0x48,0x8B,0x01,0xFF,0x49,0x10,0x75,0x2A,0x49,0xB8,0x00,0x00}};
-constexpr Function ALL[]{FIND_INVENTORY,CONSTRUCT,FILL,CHECK_REASON,PREPARE_THREAD,SUBMIT,SUBMIT_BODY,DESTROY,LOCK,UNLOCK};
+constexpr Function FIND_ITEM{0x05416470, {0x48,0x83,0x3A,0x00,0x74,0x18,0x48,0x83,0x7A,0x08,0x00,0x49}};
+constexpr Function TAKE_AWAY{0x0114A4C0, {0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xEC,0x58,0x48,0x89,0xCF}};
+constexpr Function ALL[]{FIND_ITEM,TAKE_AWAY,FIND_INVENTORY,CONSTRUCT,FILL,CHECK_REASON,PREPARE_THREAD,SUBMIT,SUBMIT_BODY,DESTROY,LOCK,UNLOCK};
 constexpr uint32_t MANAGER = 0x0A922BD8, NO_REQUEST = 0x0AB3CD80, MUTEX = 0x0AAD44E0; // data, not functions
 // Copies `size` bytes out of the game. False if that memory cannot be read.
 using ReadMemory = bool (*)(uint64_t address, void* out, size_t size);
@@ -118,24 +158,80 @@ Answer ask_real_game(uint64_t base, uint32_t inventory, const Guid& parent, uint
     }
 }
 AskGame ask_game = ask_real_game;
+
+// The game's code for its own dropped items works like this: find the item, then ask to
+// take one away. "Accepted" means queued. Only the record disappearing proves it worked.
+Removal ask_real_removal(uint64_t base, uint32_t inventory, const Guid& bag, ItemLook& look) {
+    __try {
+        void* const mutex = reinterpret_cast<void*>(base + MUTEX);
+        at<void (*)(void*)>(base, LOCK)(mutex);
+        __try {
+            void* const manager = *reinterpret_cast<void* const*>(base + MANAGER);
+            char* const found = manager ? static_cast<char*>(at<void* (*)(void*, int32_t)>(base, FIND_INVENTORY)(manager, static_cast<int32_t>(inventory))) : nullptr;
+            char* const list = found ? *reinterpret_cast<char**>(found + 0x10) : nullptr;
+            if (!list) return Removal::NotFound;
+            // Inside the game a GUID has the two halves of each 64-bit part swapped.
+            uint32_t given[4]{};
+            std::memcpy(given, bag.bytes.data(), 16);
+            alignas(16) const uint32_t guid[4]{given[1], given[0], given[3], given[2]};
+            look.missing = "item not found";
+            char* const item = static_cast<char*>(at<void* (*)(void*, const void*)>(base, FIND_ITEM)(list, guid));
+            if (!item) return Removal::NotFound;
+            look.missing = "another item found";
+            if (std::memcmp(item + 0x20, guid, 16) != 0) return Removal::NotFound;
+            look.missing = "item without a type";
+            const char* const type = *reinterpret_cast<char**>(item + 0x38);
+            if (!type) return Removal::NotFound;
+            look.flags = *reinterpret_cast<const uint32_t*>(type + 0x18);
+            look.kind = *reinterpret_cast<const uint32_t*>(item + 0x40);
+            look.owner = *reinterpret_cast<const uint32_t*>(item + 0x58);
+            look.table = static_cast<uint32_t>(*reinterpret_cast<const uint64_t*>(item) - base); // tells the kind of object
+            look.found = true;
+            if (look.flags & CANNOT_REMOVE) return Removal::NotAllowed;
+            const uint32_t none = *reinterpret_cast<const uint32_t*>(base + NO_REQUEST);
+            uint32_t id = none;
+            at<void (*)(void*, uint32_t*, const void*, int64_t, uint32_t)>(base, TAKE_AWAY)(found, &id, guid, 1, DROPPED);
+            return id == none ? Removal::Refused : Removal::Accepted;
+        } __finally {
+            at<void (*)(void*)>(base, UNLOCK)(mutex);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return Removal::Error;
+    }
+}
+AskRemoval ask_removal = ask_real_removal;
 #else
 // The offline test puts a pretend game here.
 ReadMemory read_memory = nullptr;
 AskGame ask_game = nullptr;
+AskRemoval ask_removal = nullptr;
 #endif
 
 struct State {
     bool started{}, off{};                 // off: until the game restarts
     uint64_t base{};                       // where the game is loaded
     std::string last_reason;
-    Guid seen_trunk{};                     // the trunk of the previous look
+    Guid seen_trunk{};                     // the previous look saw a free place in this trunk
+    Guid near_trunk{};                     // the trunk the player is close to
+    bool came_with_bag{};                  // and whether a bag was worn on the way there
     Clock::time_point next_look{};
     // The last request.
     bool waiting{};                        // accepted, but the bag is not there yet
+    bool removing{}, never_remove{};       // asked, but the bag is still there; a removal failed
+    Guid removed{};                        // the last bag that was removed
     uint32_t inventory{}, place{};
     Guid trunk{}, bag{};
     Clock::time_point asked_at{};
     unsigned failures{};
+    // The one empty duffel the player carries, and its object in the world.
+    Guid carried{};
+    uint64_t object_lo{}, object_hi{};     // 0: not seen on the player yet
+    int carried_state{-1};                 // last logged Carried value
+    bool loose{};
+    Clock::time_point loose_since{};
+    uint32_t bags_seen{};                  // for the log: bags in the trunk at the last look
+    uint64_t litter_lo{}, litter_hi{};     // the dropped one on the ground, until it is deleted
+    int delete_looks{};                    // 0: not asked yet, else looks since then
 } state;
 
 // Why nothing is added right now, logged only when the reason changes.
@@ -258,10 +354,12 @@ bool find_trunk(uint32_t inventory, const Car& car, Guid& trunk, uint32_t& size)
 
 // ---- Adding the duffel ----
 enum class Room { Free, HasEmptyBag, Full, Unreadable };
-Room look_in_trunk(uint32_t inventory, const Guid& trunk, uint32_t size, uint32_t& place) {
+// `place`: the first free place. `ours`: an empty duffel, if any.
+Room look_in_trunk(uint32_t inventory, const Guid& trunk, uint32_t size, uint32_t& place, Guid& ours) {
     Record record{};
     if (!read_item(inventory, trunk, record) || !same_guid(guid_at(record, 0), trunk)) return Room::Unreadable;
     const uint32_t bags = u32(record.bytes.data() + 0x38);
+    state.bags_seen = bags;
     if (bags > TRUNK_PLACES.size()) return Room::Full;
     std::vector<uint32_t> used;
     bool empty_bag = false;
@@ -271,7 +369,9 @@ Room look_in_trunk(uint32_t inventory, const Guid& trunk, uint32_t size, uint32_
         used.push_back(u32(record.bytes.data() + 0x24));
         // Only the known duffels: a trunk can hold other records with nothing inside.
         const uint32_t item = u32(record.bytes.data() + 0x10);
-        if ((item == BAG_ITEM || bag_item_hash(item)) && u32(record.bytes.data() + 0x38) == 0) empty_bag = true;
+        if (!is_duffel(item) || u32(record.bytes.data() + 0x38) != 0) continue;
+        empty_bag = true;
+        ours = guid_at(record, 0);
     }
     if (empty_bag) return Room::HasEmptyBag;
     if (bags >= size) return Room::Full;
@@ -296,7 +396,8 @@ bool add(uint32_t inventory, const Guid& trunk, uint32_t place, Clock::time_poin
     state.trunk = trunk;
     state.place = place;
     state.asked_at = now;
-    const Answer answer = ask_game(state.base, inventory, trunk, BAG_ITEM, place);
+    const uint32_t color = BAG_ITEMS[std::random_device{}() % BAG_ITEMS.size()];
+    const Answer answer = ask_game(state.base, inventory, trunk, color, place);
     if (answer == Answer::Error) {
         state.off = true;
         return say("error inside the game. Do not save. Close the game."), false;
@@ -322,6 +423,149 @@ void wait_for_bag(Clock::time_point now) {
     failed("the game accepted the request, but no bag appeared");
 }
 
+// ---- Removing it again ----
+void remove_failed(const std::string& text) {
+    state.litter_lo = state.litter_hi = 0; // the item stays, so its object stays too
+    state.removing = false;
+    state.never_remove = true;
+    say(text + "; none will be removed until the game restarts");
+}
+// `parent`: the trunk the bag lies in, or the record that holds the player's carried bags.
+void remove(uint32_t inventory, const Guid& parent, const Guid& bag, const std::string& why, Clock::time_point now) {
+    // Read this one bag again right before the call. Anything unexpected: leave it alone.
+    Record record{};
+    if (!read_item(inventory, bag, record) || !same_guid(guid_at(record, 0), bag) || !same_guid(guid_at(record, 0x14), parent) ||
+        !is_duffel(u32(record.bytes.data() + 0x10)) || u32(record.bytes.data() + 0x38) != 0) return;
+    if (hidden.active && same_guid(hidden.bag, bag)) return; // never the bag that hides a gun
+    // Back within seconds: it was not really removed. (Loading a save takes longer.)
+    if (same_guid(state.removed, bag) && now - state.asked_at < std::chrono::seconds(10)) return remove_failed("the removed one is back");
+    if (!ask_removal || !code_ok(state.base)) { state.off = true; return; }
+    say(why);
+    ItemLook look{};
+    const Removal answer = ask_removal(state.base, inventory, bag, look);
+    if (look.found) say("the game's data for it: flags=" + hex32(look.flags) + " kind=" + hex32(look.kind) + " owner=" + hex32(look.owner) + " table=" + hex32(look.table) + " inventory=" + hex32(inventory));
+    if (answer == Removal::Error) {
+        state.off = true; // the game may be damaged now, so no adding either
+        return remove_failed("error inside the game while removing it. Do not save. Close the game");
+    }
+    if (answer == Removal::NotFound) return remove_failed(std::string("CarryAll could not find it in the game's data (") + look.missing + "), so nothing was asked");
+    if (answer == Removal::NotAllowed) return remove_failed("the game does not allow removing this type");
+    if (answer == Removal::Refused) return remove_failed("the game refused to remove it");
+    state.removing = true;
+    state.inventory = inventory;
+    state.bag = bag;
+    state.asked_at = now;
+}
+bool is_duffel_object(uint64_t lo, uint64_t hi) {
+    uint64_t result{};
+    return (lo || hi) && scalar("ENTITY::DOES_ENTITY_EXIST", {lo, hi}, result) && static_cast<uint8_t>(result) &&
+        scalar("ENTITY::GET_ENTITY_MODEL", {lo, hi}, result) && result == DUFFEL_MODEL;
+}
+// Deletes the dropped duffel's object from the world: asked once, then checked for two
+// seconds. The game only deletes objects that belong to the running script, so it is
+// claimed first. Both calls follow delete_entity_safe() in the VISE SDK (MIT).
+void clean_ground() {
+    const uint64_t lo = state.litter_lo, hi = state.litter_hi;
+    if (!lo && !hi) return;
+    const bool there = is_duffel_object(lo, hi);
+    if (there && state.delete_looks > 0 && ++state.delete_looks <= 4) return;
+    if (state.delete_looks > 0 || !there) {
+        say(there ? "the dropped one is still on the ground" : "the dropped one is gone from the ground");
+        state.litter_lo = state.litter_hi = 0;
+        state.delete_looks = 0;
+        return;
+    }
+    uint64_t player_lo{}, player_hi{}, attached{};
+    uint32_t inventory{};
+    // Never one that somebody wears again. An unclear answer counts as worn.
+    if (!get_player_inventory(player_lo, player_hi, inventory) ||
+        !scalar("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY", {lo, hi, player_lo, player_hi}, attached) || static_cast<uint8_t>(attached)) {
+        state.litter_lo = state.litter_hi = 0;
+        return;
+    }
+    vise_native_ctx_v1 call{};
+    alignas(16) uint64_t object[2]{lo, hi}; // the game sets this copy to zero, deleted or not
+    if (!invoke("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", {lo, hi, 1, 1}, call) ||
+        !invoke("ENTITY::DELETE_ENTITY", {ptr(object)}, call)) say("could not ask to delete the dropped one");
+    state.delete_looks = 1;
+}
+void wait_for_removal(Clock::time_point now) {
+    Record record{};
+    if (!read_item(state.inventory, state.bag, record) || !same_guid(guid_at(record, 0), state.bag)) {
+        state.removing = false;
+        state.removed = state.bag;
+        state.bag = {}; // removed on purpose, so it does not count as one that vanished
+        return say("the empty one is removed");
+    }
+    if (now - state.asked_at >= ANSWER_TIME) remove_failed("the game accepted the removal, but the bag is still there");
+}
+
+// ---- A dropped empty duffel ----
+// The numbers are for the log only.
+enum Carried { NoObjectNear = 0, OnlyLooseNear = 1, OnPlayer = 2, Dropped = 3, ObjectGone = 4 };
+Carried carried_object(uint64_t lo, uint64_t hi) {
+    if (state.object_lo || state.object_hi) {
+        if (!is_duffel_object(state.object_lo, state.object_hi)) return ObjectGone;
+        uint64_t result{};
+        // Only a clear "no" counts as dropped. A failed call does not.
+        if (!scalar("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY", {state.object_lo, state.object_hi, lo, hi}, result)) return OnPlayer;
+        return static_cast<uint8_t>(result) ? OnPlayer : Dropped;
+    }
+    vise_native_ctx_v1 position{};
+    if (!invoke("ENTITY::GET_ENTITY_COORDS", {lo, hi, 1}, position) || position.return_count < 2) return NoObjectNear;
+    Carried best = NoObjectNear;
+    for (uint64_t mission : {1ULL, 0ULL}) {
+        vise_native_ctx_v1 found{};
+        if (!invoke("OBJECT::GET_CLOSEST_OBJECT_OF_TYPE", {position.returns[0], position.returns[1],
+                std::bit_cast<uint32_t>(2.0f), DUFFEL_MODEL, 0, mission}, found) || found.return_count < 2 ||
+            !is_duffel_object(found.returns[0], found.returns[1])) continue;
+        best = OnlyLooseNear;
+        if (!attached_to(found.returns[0], found.returns[1], lo, hi)) continue;
+        state.object_lo = found.returns[0];
+        state.object_hi = found.returns[1];
+        return OnPlayer;
+    }
+    return best;
+}
+// The game forgets a bag with loot when it is dropped, but keeps an empty one in the
+// player's inventory. Then no other bag can be carried. This removes that leftover.
+void check_dropped(Clock::time_point now) {
+    uint64_t lo{}, hi{};
+    uint32_t inventory{};
+    Guid branch{}, holder{}, worn{};
+    BagObservation seen{};
+    const bool readable = get_player_inventory(lo, hi, inventory) && vehicle_state(lo, hi) == VehicleState::OnFoot &&
+        character_branch(inventory, branch) && child_guid(inventory, branch, BAG_PARENT_HASH, BAG_PARENT_SLOT, holder);
+    const BagStatus status = readable ? bag_status(inventory, holder, worn, &seen) : BagStatus::Empty;
+    const Record& bag = seen.children[0];
+    // Exactly one bag: with two, it is not clear which object belongs to which item.
+    if ((status != BagStatus::Present && status != BagStatus::BackMissing) || seen.observed_count != 1 ||
+        !is_duffel(u32(bag.bytes.data() + 0x10)) || u32(bag.bytes.data() + 0x38) != 0) {
+        state.loose = false;
+        if (readable) { state.carried = {}; state.object_lo = state.object_hi = 0; state.carried_state = -1; }
+        return;
+    }
+    const Guid id = guid_at(bag, 0);
+    if (!same_guid(id, state.carried)) {
+        state.carried = id;
+        state.object_lo = state.object_hi = 0;
+        state.carried_state = -1;
+        state.loose = false;
+    }
+    const Carried object = carried_object(lo, hi);
+    if (object != state.carried_state) {
+        state.carried_state = object;
+        say("carried empty one, object=" + std::to_string(object) + " (0 none near, 1 only a loose one near, 2 on you, 3 dropped, 4 gone)");
+    }
+    if (object == ObjectGone) state.object_lo = state.object_hi = 0; // may be a new object now: search again
+    if (object != Dropped) { state.loose = false; return; }
+    if (!state.loose) { state.loose = true; state.loose_since = now; }
+    if (now - state.loose_since < LOOSE_TIME || state.never_remove) return;
+    state.loose = false;
+    remove(inventory, holder, id, "you dropped the empty one, so it no longer counts as carried", now);
+    if (state.removing) { state.litter_lo = state.object_lo; state.litter_hi = state.object_hi; state.delete_looks = 0; } // deleted once the item is gone
+}
+
 // One look around. `pressed`: the player pressed CarryAll's button (setting Button).
 // True if a duffel was requested.
 bool look(bool pressed, Clock::time_point now) {
@@ -330,15 +574,18 @@ bool look(bool pressed, Clock::time_point now) {
     uint64_t lo{}, hi{};
     uint32_t inventory{};
     Guid branch{}, holder{}, worn{}, trunk{};
-    if (!get_player_inventory(lo, hi, inventory) || vehicle_state(lo, hi) != VehicleState::OnFoot) return false;
-    // Only with no bag at all, neither on the back nor in the hand.
+    if (!get_player_inventory(lo, hi, inventory)) return false;
+    if (vehicle_state(lo, hi) != VehicleState::OnFoot) { state.near_trunk = {}; return false; }
     if (!character_branch(inventory, branch) ||
-        !child_guid(inventory, branch, BAG_PARENT_HASH, BAG_PARENT_SLOT, holder) ||
-        bag_status(inventory, holder, worn) != BagStatus::Empty) return false;
-    Car car{};
-    float closest = 0;
+        !child_guid(inventory, branch, BAG_PARENT_HASH, BAG_PARENT_SLOT, holder)) return false;
+    // A bag on the back or only in the hand, or no bag at all. Anything else: do nothing.
+    const BagStatus status = bag_status(inventory, holder, worn);
+    const bool has_bag = status == BagStatus::Present || status == BagStatus::BackMissing;
+    if (!has_bag && status != BagStatus::Empty) return false;
     const std::vector<Car> cars = current_cars();
     if (cars.empty()) return reason("the game lists no current car"), false;
+    Car car{};
+    float closest = 0;
     for (const Car& c : cars) {
         Position p{};
         if (!position_at(c, lo, hi, p) || !(pressed ? behind(p) : nearby(p))) continue;
@@ -346,10 +593,29 @@ bool look(bool pressed, Clock::time_point now) {
         car = c;
         closest = distance(p);
     }
-    if (!car.lo && !car.hi) return false;
+    if (!car.lo && !car.hi) {
+        if (!pressed) state.near_trunk = {};
+        return false;
+    }
     uint32_t size = 0, place = 0;
+    Guid ours{};
     if (!find_trunk(inventory, car, trunk, size)) return reason("this car has no trunk that CarryAll knows"), false;
-    switch (look_in_trunk(inventory, trunk, size, place)) {
+    const Room room = look_in_trunk(inventory, trunk, size, place, ours);
+    if (!pressed) {
+        const bool just_came = !same_guid(state.near_trunk, trunk);
+        state.near_trunk = trunk;
+        // A bag taken out of the trunk right here does not count: the game's trunk menu may
+        // be open, and a bag must not disappear from under it.
+        if (just_came) state.came_with_bag = has_bag;
+        else if (!has_bag) state.came_with_bag = false;
+        if (has_bag) {
+            if (!just_came && state.came_with_bag && !zero_guid(ours) && !state.never_remove) remove(inventory, trunk, ours, "taking the empty one out of the trunk, to leave its place for your bag", now);
+            return false;
+        }
+        if (settings.empty_duffel != EmptyDuffel::Always) return false;
+    }
+    if (has_bag) return false;
+    switch (room) {
         case Room::HasEmptyBag: return reason("the trunk has an empty bag"), false;
         case Room::Full: return reason("the trunk is full (" + std::to_string(size) + " bags), none added"), false;
         case Room::Unreadable: return reason("the trunk could not be read, none added"), false;
@@ -358,7 +624,7 @@ bool look(bool pressed, Clock::time_point now) {
     state.seen_trunk = trunk;
     // Without a button press, wait for two equal looks, so a loading game can settle.
     if (!pressed && !same_guid(previous, trunk)) return false;
-    reason("adding one to the trunk (" + std::to_string(size) + " places)");
+    reason("adding one to the trunk (" + std::to_string(state.bags_seen) + " of " + std::to_string(size) + " places used)");
     return add(inventory, trunk, place, now);
 }
 
@@ -369,7 +635,7 @@ bool ready() {
         if (!state.base || !code_ok(state.base)) state.off = true;
         else say("ready");
     }
-    return !state.off && !state.waiting;
+    return !state.off && !state.waiting && !state.removing;
 }
 
 // CarryAll's own button. True means the press was used here.
@@ -383,8 +649,12 @@ void tick() {
     if (now < state.next_look) return;
     state.next_look = now + LOOK_EVERY;
     if (state.waiting) return wait_for_bag(now);
-    if (!ready() || settings.empty_duffel != EmptyDuffel::Always) return;
-    if (quick.phase == QuickPhase::Idle && scan.phase == Phase::Idle && !draw_check.active) look(false, now);
+    if (state.removing) return wait_for_removal(now);
+    clean_ground();
+    if (!ready()) return;
+    if (quick.phase != QuickPhase::Idle || scan.phase != Phase::Idle || draw_check.active) return;
+    check_dropped(now);
+    if (!state.removing && !state.off) look(false, now);
 }
 
 } // namespace trunk_duffel

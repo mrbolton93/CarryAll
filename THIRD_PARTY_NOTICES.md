@@ -1,8 +1,9 @@
 # Third-party notices
 
-The empty duffel (`src/trunk_duffel.h`) builds on what these projects found out about
-the game: addresses, memory layouts and the order of calls. All three use the MIT
-License, printed once below.
+The empty duffel (`src/trunk_duffel.h`) contains code adapted from these projects, and
+uses the game addresses and memory layouts they found. Adding a bag follows Stash Bag
+and Kerosene; finding the car's trunk follows Smart Trunk. All three use the MIT License,
+printed once below.
 
 - [Stash Bag](https://github.com/Maxello1/kerosene-stash-bag):
   Copyright (c) 2026 Maxello1 and the Stash Bag contributors
@@ -12,6 +13,15 @@ License, printed once below.
 - [Smart Trunk](https://github.com/jnsdias/smart-trunk):
   Copyright (c) 2026 NaveeleaL (Merge Da Bags)
   Copyright (c) 2026 Jonas (Smart Trunk)
+
+[VItamins](https://github.com/NaveeleaL/VItamins) (MIT, Copyright (c) 2026 NaveeleaL),
+which Smart Trunk builds on, gave background on how bags are stored.
+
+Facts only, no code: the duffel item types and the name of its 3D model from Kerosene's lists;
+trunk sizes and item names from
+[Save Garage](https://github.com/NotHGM/save-garage), and function names and research
+notes from [VISE](https://github.com/letilav0/vise). How to delete an object from the world follows
+the VISE SDK, from the same project.
 
 ## MIT License
 

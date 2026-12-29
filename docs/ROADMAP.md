@@ -23,12 +23,11 @@
 
 ## Planned
 
-- [ ] v0.5.1: CarryAll also removes its own empty duffel, so it does not use up
-      a place in the trunk. Needs a test of the game's remove call.
-- [ ] An empty duffel with a full trunk (player request). The game itself lets a
-      player wear a bag whatever the trunk space, so look there first instead of
-      adding a trunk place.
-- [ ] Other duffel colors. The empty one is always brown for now.
+- [x] v0.5.1: CarryAll also removes its own empty duffel, in the trunk and after a drop.
+      Tested live 2026-12-28.
+- [ ] An empty duffel in a full trunk. One extra place was tried live 2026-12-29 in a six-bag
+      trunk and removed again: the game accepts the request, but no bag appears.
+- [x] v0.5.1: the empty duffel comes in all 15 designs at random. Seen live 2026-12-29.
 - [ ] Empty duffel at the top of the trunk menu. The menu seems sorted by value;
       no safe way to change that is known.
 - [ ] A stowed gun takes space in the bag, and a stored bag keeps its gun.

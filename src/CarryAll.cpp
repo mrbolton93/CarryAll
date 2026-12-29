@@ -1,5 +1,5 @@
-// CarryAll v0.5.0 - one-key virtual stow, with read-only inventory diagnostics.
-// VISE 1.1 ABI prefix. Only trunk_duffel.h changes the inventory: it adds an empty duffel.
+// CarryAll v0.5.1 - one-key virtual stow, with read-only inventory diagnostics.
+// VISE 1.1 ABI prefix. Only trunk_duffel.h changes the inventory: an empty duffel.
 #include <windows.h>
 #include <Xinput.h>
 #include <vise.h>
@@ -28,11 +28,12 @@
 #include <bit>
 #include <cmath>
 #include <utility>
+#include <random>
 
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.5.0";
+constexpr auto VERSION = "0.5.1";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -150,7 +151,7 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.5.0 - edit the INI beside CarryAll.asi with the game closed.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.5.1 - edit the INI beside CarryAll.asi with the game closed.
 ; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, DynamicDrawing and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
@@ -171,7 +172,8 @@ DynamicDrawing=1
 ResumeAfterVehicle=1
 ; EmptyDuffel: how you get an empty duffel, to hide a long gun without loot first.
 ; Take it out with the game's own trunk menu. Works in your current car, if the
-; trunk has a free place, and never adds a second empty one. Game 1.0.2.1 only.
+; trunk has a free place, and never adds a second empty one. Come with a bag, and
+; the empty one makes room for it. Game 1.0.2.1 only.
 ; Always = one waits in the trunk when you come to your car without a bag.
 ; Button = the button below adds one when you stand behind your car without a bag.
 ; Off    = CarryAll never adds one.
@@ -2303,7 +2305,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.5.0 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
+    log("[CarryAll] ASI v0.5.1 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
     return VISE_OK;
 }
 

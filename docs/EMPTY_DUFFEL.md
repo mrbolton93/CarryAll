@@ -1,4 +1,4 @@
-# Empty duffel from the trunk (v0.5.0)
+# Empty duffel from the trunk (v0.5.1)
 
 How the setting `EmptyDuffel` works, and what we know about bags. The code is
 `src/trunk_duffel.h`. "Observed" means seen in the running game, "community" means
@@ -11,8 +11,14 @@ taken from another project, "offline" means only tested with pretend data.
 2. Check that the player is on foot, near the car, and has no bag.
 3. Find the trunk record under the car's record. Its item tells the size.
 4. Stop if a duffel with nothing inside is there, or if no place is free.
-5. Ask the game to add one duffel item (`970D49AE`) in the first free place.
+5. Ask the game to add one duffel item in the first free place. The color is random.
 6. Wait until its record shows up. "Accepted" alone only means queued.
+
+When the player comes to the car with a bag (v0.5.1), the empty duffel is removed with
+the game's own request to take one item away (`TAKE_AWAY`). Its
+record is read again first: right type, nothing inside, in this trunk, no gun bound to
+it. It is gone once its record can no longer be read. A bag that was taken out at the
+trunk does not count as "coming with a bag", because the trunk menu may still be open.
 
 The game's own menu does the rest: it takes the bag out, shows it and stores it.
 
@@ -24,7 +30,8 @@ The game's own menu does the rest: it takes the bag out, shows it and stores it.
   a jump (`E9`). The game's own code uses the same function.
 - An error, or three failures in a row, turns the feature off until a restart.
 - After "error inside the game" in the log: do not save, and close the game.
-- Nothing is removed, moved or emptied. The added bag is saved with the game.
+- One failed removal stops removing until a restart.
+- No other bag is removed, moved or emptied. The added bag is saved with the game.
 
 ## Items and places
 
@@ -46,6 +53,21 @@ Path of a trunk: root > `87C367A9:54952067` > group > vehicle > trunk > bags.
 | `970D49AE` | Brown with black straps |
 | `0F8B3AA4` | Blue with red straps |
 | `8C703474` | Black |
+| `1D37D4E9` | Pink |
+| `352A05E1` | Gray |
+| `48AF2CEB` | Green |
+| `5E735873` | Blue and red |
+| `7B719277` | Light gray |
+| `8F43B903` | Burgundy |
+| `AE2777E2` | Light green camo |
+| `BD1414A3` | Red and green floral |
+| `CAF9B06E` | Brown pattern |
+| `DFFCDA74` | Pink and purple cheetah |
+| `EAC6F008` | Red and black |
+| `FAE51158` | Pink and red, "Eris" |
+
+All 15 were taken out of a trunk in the game on 2026-12-29. The list of item types comes from
+Kerosene (`tools/re/wardrobe_audit/flags.json`).
 
 ## What we observed
 
@@ -63,21 +85,49 @@ Path of a trunk: root > `87C367A9:54952067` > group > vehicle > trunk > bags.
 - v0.5.0 live, 2026-12-28 (`Always`): it appears in trunks with six and ten places,
   exactly one at a time, also after storing the last one and after a save and load.
 
+- **Dropping it empty (found 2026-12-28, also in v0.5.0):** the game leaves the record on
+  the back or in the hand. The bag on the ground cannot be picked up. With both places
+  taken like this, bags from the trunk are shown but their records stay in the trunk.
+  A blue bag with loot did lose its record on a drop and got a new GUID on pickup.
+- CarryAll removes such a leftover (`check_dropped`): exactly one carried bag, a duffel
+  with nothing inside, whose object was attached to the player and then stays loose for
+  three seconds. Limits: with two carried bags, or after loading a save made with a
+  leftover, nothing is removed. Object model `CC8B2EC5037E818D`, MurmurHash3 of
+  `prop_am_con_bag_player_duffle_01a` (Kerosene's object list), confirmed live.
+
+- `INVENTORY::_REMOVE_INVENTORY_ITEM_BY_GUID` (`3785B81DE362C478`) refuses empty duffels at
+  once, dropped or in the trunk (live, 2026-12-28). It sets the item's owner to 0, which
+  the game never allows for some item types.
+- New removal, from the game's own code for dropped items: `0114A4C0` (inventory, out id,
+  GUID with swapped halves, count 1, reason `dropped`). It only queues a request, which
+  fails later if the item type's flags (+18) have bit 0 or 3. So those are read first.
+  Live, 2026-12-28: removed an empty duffel in the trunk and a dropped one, each within
+  half a second. Both had flags 0.
+- Build 6 looked the item up with `00C59A70`, which only returns one class of item; a
+  duffel is not in it. The first native uses the same lookup, so that is probably why it
+  refused. The plain lookup is `05416470` (list, GUID).
+
+- After the item is gone, the dropped bag's object is deleted from the world
+  (`clean_ground`): `SET_ENTITY_AS_MISSION_ENTITY`, then `DELETE_ENTITY` with a
+  pointer to the handle, as the VISE SDK does. `_DELETE_ENTITY_DEFERRED` only works for
+  background scripts (read in the game's code). Without the delete, its stash bag icon stays on
+  the screen. Passed live 2026-12-29: bag and icon were gone one second after the item.
+
 ## Do not repeat
 
 - `INVENTORY::_ADD_INVENTORY_ITEM_TO_PED` (`CB938A84ADA7AA53`) froze the game. The
   community signature is wrong.
+- An extra place in a full trunk (six bags, place 7): accepted twice, but no bag appeared
+  within ten seconds (2026-12-29). An empty duffel counts as one of the trunk's bags.
 - `VISE::_GIVE_ITEM_TO_PED` is accepted for a bag, but gives nothing.
 
 ## Not tested yet
 
-- The settings `Button` and `Off`, a full trunk, and trunks with two or four places.
-- For v0.5.1: `INVENTORY::_REMOVE_INVENTORY_ITEM_BY_GUID` (`3785B81DE362C478`:
-  inventory, GUID). Read from the game's code, never called by us.
+- The settings `Button` and `Off`, and trunks with two or four places.
 
 ## Sources
 
-All MIT, used for addresses, layouts and call order:
+All MIT, used for adapted code, addresses and layouts:
 
 - <https://github.com/Maxello1/kerosene-stash-bag>
 - <https://github.com/ACDevkit/Kerosene> (`src/wallet.cpp`)

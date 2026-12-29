@@ -1,5 +1,5 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-28 | source milestone v0.5.0 | live tests passed**
+**Prepared 2026-12-29 | source milestone v0.5.1 | live tests passed**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
@@ -15,7 +15,8 @@ native bag/gear experience, not a cheat menu or a recreation of protected game
 assets. The maintainer is a computer science student, new to game modding.
 Prioritize a small working implementation; polish later. Ask approval before
 large changes or feature expansion. Keep gameplay and developer docs distinct,
-keep commands short and numbered, and do not request enormous logs if a small
+keep commands short and numbered, tell the maintainer before using anything from another
+project (code, addresses, layouts, tools; asked 2026-12-29), and do not request enormous logs if a small
 filtered excerpt will do.
 
 Original roadmap:
@@ -159,6 +160,7 @@ or issue closure.
 | 0.3.7 | Live test reproduced refusal of an unlisted bag type (970D49AE). Removed the hash allowlist; owner, container and back slot decide. Mock, Windows build and live tests passed. |
 | 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Live tests passed except after leaving a vehicle; fix pending live test. |
 | 0.5.0 | Empty duffel in the trunk of the current car (`EmptyDuffel` = Always, Button, Off). Adding one by test key and the setting `Always` passed live (six and ten places); `Button`, `Off` and a full trunk offline only. Snapshots work without a gun. |
+| 0.5.1 | The empty duffel leaves the trunk when the player comes with a bag, a dropped empty one is removed from the inventory and the ground, 15 random designs. Passed live with `Always` in a six-bag trunk, the final build on VISE 1.2.1. An extra place in a full trunk failed live and was removed. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -389,8 +391,8 @@ cause, not confirmed by the reporter.
 5. Only a completed search that finds no bag may sling; every failed check still
    refuses. The slung record is separate from `hidden` and never grants stow.
 6. If the stance looks wrong, read the "Dynamic drawing; height=" log lines.
-7. v0.5.0 adds an empty duffel to the trunk (`src/trunk_duffel.h`). It only adds;
-   removing is planned for v0.5.1. Read EMPTY_DUFFEL.md before changing it.
+7. v0.5.0 adds an empty duffel to the trunk (`src/trunk_duffel.h`). v0.5.1
+   also removes it when the player comes with a bag; tested live. Read EMPTY_DUFFEL.md before changing it.
 8. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.

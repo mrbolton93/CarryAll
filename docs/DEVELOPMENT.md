@@ -11,6 +11,47 @@
 - The original offline test host loaded v0.2.0 successfully (host ABI 1.10). In-game ABI 1.1 also worked.
 - Set info->size = sizeof(*info) in plugin init; do not expect host to initialize this output field.
 
+## Build from source
+
+You need:
+
+- Windows x64, and a working VISE setup for live tests. CarryAll needs a VISE
+  runtime with the 1.x native-call ABI, minor version 1 or higher.
+- Visual Studio 2026 with **Desktop development with C++**, MSVC x64 and the
+  Windows SDK. Visual Studio 2022 also works with its own generator.
+- CMake **4.2+** for the Visual Studio 2026 generator
+  ([CMake documentation](https://cmake.org/cmake/help/latest/generator/Visual%20Studio%2018%202026.html)).
+  The project minimum is 3.24 with another supported generator.
+- The [VISE Developer SDK](https://github.com/letilav0/VISE/releases), extracted
+  separately. This repository contains no SDK files.
+
+Put the SDK in `sdk/VISE-Offline-Luau-0.1.0-windows-x64/`, or pass its root (the
+folder that contains `include/vise.h`). Run one of these in the project folder:
+
+```powershell
+.\build.ps1
+# With the SDK somewhere else:
+.\build.ps1 -SdkDir "C:\path\to\VISE-SDK"
+# With Visual Studio 2022:
+.\build.ps1 -Generator "Visual Studio 17 2022"
+```
+
+The output goes to `build/Release/` and `releases/v0.5.1/`. To make the player ZIP
+with the default INI:
+
+```powershell
+Compress-Archive -LiteralPath @(
+    '.\releases\v0.5.1\CarryAll.asi',
+    '.\CarryAll.ini',
+    '.\LICENSE',
+    '.\THIRD_PARTY_NOTICES.md'
+) -DestinationPath '.\releases\CarryAll-v0.5.1-windows-x64.zip' -Force
+```
+
+Do not publish a package before it has passed a real Windows SDK build and in-game
+testing. Keep the SDK, launcher and game files, builds, releases, saves, logs,
+inventory snapshots and personal settings out of Git.
+
 ## Build and deploy
 
 One command: .\build.ps1 from project root. It initializes VS tools if necessary, configures CMake, builds x64 Release, verifies exports, and packages versioned ASI. Add `-Install` to also

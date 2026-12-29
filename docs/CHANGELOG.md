@@ -3,6 +3,23 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## v0.5.1 — the empty duffel makes room
+
+- When you come to your car with a bag, CarryAll takes its empty duffel back out of
+  the trunk, so your bag gets that place. Store your bag, and a new empty one appears.
+- The empty duffel comes in all 15 designs of the game, picked at random each time.
+- It only removes a duffel with nothing inside. A bag you
+  take out while standing at the car changes nothing until you walk away and return.
+- Fix for a v0.5.0 bug: after dropping an empty duffel, the game kept counting it as
+  carried, so it could not be picked up and no other bag could be taken. CarryAll
+  now removes that leftover after three seconds. The one on the ground
+  disappears too, together with its icon.
+- Works with `Always` and `Button`. Live test on Larp More Better: making room, a dropped
+  empty duffel with its icon and all 15 designs passed, also with VISE 1.2.1.
+- A full trunk still gets none. One extra place was tried; the game accepts the request
+  but no bag appears.
+- New `media` folder for release screenshots. Third-party notices are more exact.
+
 ## v0.5.0 — an empty duffel from the trunk
 
 - New setting `EmptyDuffel`: `Always` (default) keeps one empty duffel in the
