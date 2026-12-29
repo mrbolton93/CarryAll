@@ -29,8 +29,9 @@ Do not include saves, unrelated logs or screenshots with personal information.
 Only needed when the log does not explain a refusal. Snapshots are read-only
 and run only on request.
 
-1. Restore or cancel any stow.
-2. Hold a weapon, or sling it on the back if a bag is in hand.
+1. You can take one in any state: with no gun, with a stowed gun or in a vehicle.
+   Only a stow that is still in progress has to finish first.
+2. Hold the gun only if you want the snapshot to prepare manual stow.
 3. Press Ctrl+Shift+K and stay still until `SNAPSHOT END` appears in the log.
    Ctrl+Shift+L cancels.
 4. In `CarryAll-snapshots`, find the `.csv`, `.bags.csv` and `.summary.txt` with

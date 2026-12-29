@@ -40,6 +40,18 @@ static int resolve(void*,vise_str_view_t v,uint64_t* out){
     *out=hashes[n];return VISE_OK;
 }
 static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
+    if(hash==0xE7A37576779202C1ULL){ // INVENTORY_GET_GUID_FROM_ITEMID(inventory, parent, item, slot, out)
+        assert(c->arg_count==5);
+        const uint32_t parent=u32(reinterpret_cast<const unsigned char*>(c->args[1]));
+        c->return_count=1;c->returns[0]=0;
+        for(const auto& [id,r]:records){
+            // The mock's root record has no parent, so a zero parent means "anywhere".
+            if((parent&&u32(r.bytes.data()+0x14)!=parent)||u32(r.bytes.data()+0x10)!=c->args[2]||
+               u32(r.bytes.data()+0x24)!=c->args[3])continue;
+            std::memcpy(reinterpret_cast<void*>(c->args[4]),r.bytes.data(),16);c->returns[0]=1;break;
+        }
+        return VISE_OK;
+    }
     auto n=hash==0xE2DA35F466854298ULL?std::string("PED::IS_PED_IN_ANY_VEHICLE"):
         hash==0xE5D157829F6B52FEULL?std::string("PED::GET_VEHICLE_PED_IS_IN"):
         hash==0xC2A86DC7ED046A01ULL?std::string("WEAPON::SET_CURRENT_PED_WEAPON_BY_GUID"):names.at(hash);
@@ -452,6 +464,28 @@ int main(){
     start_scan();for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
     assert(scan.phase==Phase::Idle&&!prepared.ready);
     assert(read_text(local_log_path).find("Bag report:")!=std::string::npos);
+    // No weapon in the hands or on the back: the snapshot still covers everything.
+    const auto snapshots=[] {
+        size_t files=0,most=0;
+        for(const auto& file:fs::directory_iterator(snapshot_directory())){
+            const auto name=file.path().filename().string();
+            if(name.ends_with(".csv")&&!name.ends_with(".bags.csv")&&!name.ends_with(".partial.csv")){
+                ++files;const auto text=read_text(file.path());most=std::max(most,static_cast<size_t>(std::count(text.begin(),text.end(),'\n')));
+            }
+        }
+        return std::pair{files,most};
+    };
+    const auto before=snapshots();
+    point_available=false;start_scan();assert(scan.phase!=Phase::Idle&&scan.anchor_source=="character_branch_read_only");
+    for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)advance_scan();
+    assert(scan.phase==Phase::Idle&&!prepared.ready&&snapshots().first==before.first+1&&snapshots().second==before.second);
+    point_available=true;
+    // An unknown character is refused rather than guessed.
+    const auto known=mock_inventory;mock_inventory=0xC0000009;start_scan();assert(scan.phase==Phase::Idle);mock_inventory=known;
+    // With a gun stowed, the snapshot runs and the stow stays as it was.
+    holstered=false;run_quick();assert(hidden.active&&!visible);
+    start_scan();assert(scan.phase!=Phase::Idle);for(int i=0;i<2000&&scan.phase!=Phase::Idle;++i)on_tick(nullptr,0);
+    assert(scan.phase==Phase::Idle&&hidden.active&&!visible&&!prepared.ready);assert(restore_visibility()&&visible);
     holstered=false;
     // v0.4.0: a visible parachute is a second carrier, bound to its own record.
     // The record always exists; only equipped==1 means the pack is on show.

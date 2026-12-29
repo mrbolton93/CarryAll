@@ -14,6 +14,7 @@ Turn your duffel into an extra way to carry your gear around Vice City. Sling yo
 - Stow a longarm while carrying a duffel bag or wearing a visible parachute.
 - With no bag, the same button slings the weapon visibly on your back and draws it again.
 - Dynamic drawing: with empty hands, the button picks a weapon by stance and by what is in your off hand.
+- Take an empty duffel from the trunk of your car, so you can hide a longarm without finding loot first.
 - Retrieve the same weapon with its ammunition and attachments intact.
 - Optional native sling and unsling animation requests, for a more natural transition.
 - Keep your stow state when getting into and out of vehicles, and restore weapon visibility when you drop or store the bag.
@@ -34,8 +35,8 @@ The supported native profile used for development is **1.0.2.1**, as documented 
 No compilation required when installing a prebuilt release.
 
 1. Download the Windows x64 release ZIP from the repository's [Releases page](../../releases) (not GitHub's automatic **Source code** archive).
-2. Close the game and extract the ZIP. It contains `CarryAll.asi` and `CarryAll.ini`.
-3. Copy both files into the **VISE `plugins` folder** in your runner's directory. If your launcher places `vise_core.dll` in a `bin` folder, use `bin\plugins` instead. The INI must sit beside the ASI. For an update, replace the old ASI and retain your customized INI.
+2. Close the game and extract the ZIP. It contains `CarryAll.asi`, `CarryAll.ini` and the licenses.
+3. Copy `CarryAll.asi` and `CarryAll.ini` into the **VISE `plugins` folder** in your runner's directory. If your launcher places `vise_core.dll` in a `bin` folder, use `bin\plugins` instead. The INI must sit beside the ASI. For an update, replace the old ASI and retain your customized INI.
 4. Launch the game normally. You're ready to go!
 
 For example, your runner directory might look like this:
@@ -57,6 +58,10 @@ bin/
 4. Press the same combination again to retrieve your weapon.
 
 Without a duffel or parachute, the same button slings the weapon on your back in plain sight. Press it again to draw it. This works on foot only.
+
+### Empty duffel from the trunk
+
+Walk up to your current car without a bag, open the trunk and choose the empty duffel in the game's own menu. It is a normal bag: it hides a longarm, takes loot and can go back in the trunk. It takes one of the trunk's places, so a full trunk gets none. The bag stays in your save. This needs game version 1.0.2.1. Set `EmptyDuffel` to `Button` to get one only when you press the stow button behind the car, or to `Off`.
 
 ### Dynamic drawing
 
@@ -84,6 +89,7 @@ ParachuteAsBackpack=1
 SlingWithoutBag=1
 DynamicDrawing=1
 ResumeAfterVehicle=1
+EmptyDuffel=Always
 ```
 
 | Setting | Options |
@@ -95,6 +101,7 @@ ResumeAfterVehicle=1
 | `SlingWithoutBag` | `0` = do nothing without a bag; `1` = sling the weapon visibly instead |
 | `DynamicDrawing` | `0` = only draw what the button put away; `1` = with empty hands, draw a carried weapon chosen by stance and off hand |
 | `ResumeAfterVehicle` | `0` = disabled; `1` = preserve stow intent through vehicle transitions |
+| `EmptyDuffel` | `Always` = one waits in the trunk of your current car; `Button` = the stow button adds one behind the car; `Off` = never |
 | `InputMode` (keyboard and controller separately) | `0` = two-button combination; `1` = hold; `2` = double tap; `3` = single button |
 
 Restart after making changes. If a binding conflicts with the game or another mod, remap it in the INI. If an animation does not complete, set its option to `0` to use the instant selection instead; the original weapon remains accessible via the wheel.
@@ -103,7 +110,7 @@ Restart after making changes. If a binding conflicts with the game or another mo
 
 - CarryAll currently requires a verified duffel or visible parachute worn on the controlled character's back and supports one original longarm on the supported back attachment point. A partner's bag does not count toward your stow eligibility. You can carry a second bag in hand while the first is on your back, but a hand-carried bag alone does not allow stowing. A parachute that is owned but hidden does not count. Any bag type worn on the back is accepted; stow is refused if the bag records are incomplete or ambiguous.
 - Stow is virtual: it changes the weapon's visibility while preserving your original inventory item. It does not create an additional weapon slot or transfer a firearm to the bag's loot inventory. It does not disable the game's wanted system.
-- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 to v0.3.7. Stowing with a parachute, slinging without a bag and dynamic drawing were tested there with v0.4.0. Other runners have not been tested.
+- Stowing with one or two bags, retrieval, controller toggle, bag ownership checks and vehicle entry, driving and exit were tested on Larp More Better with v0.3.5 to v0.3.7. Stowing with a parachute, slinging without a bag and dynamic drawing were tested there with v0.4.0. The empty duffel (`EmptyDuffel=Always`) was tested there with v0.5.0, in trunks with six and ten places. Other runners have not been tested.
 - Custom backpacks, additional loot capacity and partner weapon handoffs are planned rather than included in this release.
 - For offline, single-player use only. No multiplayer support is claimed.
 
@@ -134,13 +141,15 @@ Place the extracted SDK under `sdk/VISE-Offline-Luau-0.1.0-windows-x64/`, or pas
 .\build.ps1 -Generator "Visual Studio 17 2022"
 ```
 
-The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.4.0/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
+The default generator is Visual Studio 2026. Build outputs are written to `build/Release/` and `releases/v0.5.0/`. To stage a player ZIP after a successful build (using the unmodified default INI from source):
 
 ```powershell
 Compress-Archive -LiteralPath @(
-    '.\releases\v0.4.0\CarryAll.asi',
-    '.\CarryAll.ini'
-) -DestinationPath '.\releases\CarryAll-v0.4.0-windows-x64.zip' -Force
+    '.\releases\v0.5.0\CarryAll.asi',
+    '.\CarryAll.ini',
+    '.\LICENSE',
+    '.\THIRD_PARTY_NOTICES.md'
+) -DestinationPath '.\releases\CarryAll-v0.5.0-windows-x64.zip' -Force
 ```
 
 Do not publish the package until it has passed a real Windows SDK build and in-game testing. The repository is source-only; prebuilt release archives are separate.
@@ -180,4 +189,5 @@ This mod was created with AI assistance. Features tested in-game and code review
 ## License
 
 CarryAll's original software is licensed under the [MIT License](LICENSE).
+The empty duffel builds on work from Stash Bag, Kerosene and Smart Trunk; see [Third-party notices](THIRD_PARTY_NOTICES.md).
 Third-party game assets and SDK materials remain subject to their respective licenses and rights.

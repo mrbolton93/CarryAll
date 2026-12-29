@@ -1,11 +1,11 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-28 | source milestone v0.4.0 | live tests passed; release package prepared**
+**Prepared 2026-12-28 | source milestone v0.5.0 | live tests passed**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
 local source, logs, and fresh observations take precedence when older notes
 describe pending tests that were later passed. Do not infer permission from
-access to a directory. The latest published release is v0.3.7.
+access to a directory. When this was written, the latest published release was v0.4.0.
 
 ## 1. Project purpose and maintainer preferences
 
@@ -158,6 +158,7 @@ or issue closure.
 | 0.3.6 | v0.3.5 live tests passed except vehicles: entry moves the worn bag to the hand slot, which cleared the stow. Keep the original bag's stow through confirmed vehicle transitions. Mock, Windows build and live tests passed for both characters. |
 | 0.3.7 | Live test reproduced refusal of an unlisted bag type (970D49AE). Removed the hash allowlist; owner, container and back slot decide. Mock, Windows build and live tests passed. |
 | 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Live tests passed except after leaving a vehicle; fix pending live test. |
+| 0.5.0 | Empty duffel in the trunk of the current car (`EmptyDuffel` = Always, Button, Off). Adding one by test key and the setting `Always` passed live (six and ten places); `Button`, `Off` and a full trunk offline only. Snapshots work without a gun. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -388,7 +389,8 @@ cause, not confirmed by the reporter.
 5. Only a completed search that finds no bag may sling; every failed check still
    refuses. The slung record is separate from `hidden` and never grants stow.
 6. If the stance looks wrong, read the "Dynamic drawing; height=" log lines.
-7. Next: the empty duffel from the trunk (v0.5.0), which needs separate approval.
+7. v0.5.0 adds an empty duffel to the trunk (`src/trunk_duffel.h`). It only adds;
+   removing is planned for v0.5.1. Read EMPTY_DUFFEL.md before changing it.
 8. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.

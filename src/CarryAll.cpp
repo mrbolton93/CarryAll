@@ -1,5 +1,5 @@
-// CarryAll v0.4.0 - one-key virtual stow, with read-only inventory diagnostics.
-// VISE 1.1 ABI prefix; no native inventory mutations.
+// CarryAll v0.5.0 - one-key virtual stow, with read-only inventory diagnostics.
+// VISE 1.1 ABI prefix. Only trunk_duffel.h changes the inventory: it adds an empty duffel.
 #include <windows.h>
 #include <Xinput.h>
 #include <vise.h>
@@ -25,12 +25,14 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <mutex>
+#include <bit>
+#include <cmath>
 #include <utility>
 
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.4.0";
+constexpr auto VERSION = "0.5.0";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -148,7 +150,7 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.4.0 - edit the INI beside CarryAll.asi with the game closed.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.5.0 - edit the INI beside CarryAll.asi with the game closed.
 ; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, DynamicDrawing and ResumeAfterVehicle).
 [Gameplay]
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
@@ -167,6 +169,13 @@ SlingWithoutBag=1
 ; 0 = Off, only draw what the button put away.
 DynamicDrawing=1
 ResumeAfterVehicle=1
+; EmptyDuffel: how you get an empty duffel, to hide a long gun without loot first.
+; Take it out with the game's own trunk menu. Works in your current car, if the
+; trunk has a free place, and never adds a second empty one. Game 1.0.2.1 only.
+; Always = one waits in the trunk when you come to your car without a bag.
+; Button = the button below adds one when you stand behind your car without a bag.
+; Off    = CarryAll never adds one.
+EmptyDuffel=Always
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
 VisibilityCheckMs=250
 ; Maximum initial holster / draw confirmation wait (1000-15000 ms).
@@ -233,6 +242,7 @@ struct ControllerBinding {
     uint32_t primary=PadLT, secondary=XINPUT_GAMEPAD_DPAD_DOWN;
     std::string primary_label="LT", secondary_label="DPadDown";
 };
+enum class EmptyDuffel { Off, Always, Button };
 struct Settings {
     KeyboardBinding keyboard{};
     ControllerBinding controller{};
@@ -242,6 +252,7 @@ struct Settings {
     Hotkey cancel{'L',true,true,false,"Ctrl+Shift+L"};
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
     bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, dynamic_drawing=true;
+    EmptyDuffel empty_duffel=EmptyDuffel::Always;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -321,6 +332,13 @@ bool parse_bool(const std::string& value,bool& out) {
     const auto b=upper(value);
     if (b=="TRUE" || b=="1" || b=="YES") {out=true;return true;}
     if (b=="FALSE" || b=="0" || b=="NO") {out=false;return true;}
+    return false;
+}
+bool parse_empty_duffel(const std::string& value,EmptyDuffel& out) {
+    const auto v=upper(value);
+    if (v=="ALWAYS") {out=EmptyDuffel::Always;return true;}
+    if (v=="BUTTON") {out=EmptyDuffel::Button;return true;}
+    if (v=="OFF") {out=EmptyDuffel::Off;return true;}
     return false;
 }
 bool parse_keyboard_button(const std::string& value,Hotkey& out) {
@@ -541,6 +559,7 @@ void read_settings(std::istream& input) {
             else if (key=="PARACHUTEASBACKPACK") valid=parse_bool(value,settings.parachute_backpack);
             else if (key=="SLINGWITHOUTBAG") valid=parse_bool(value,settings.sling_without_bag);
             else if (key=="DYNAMICDRAWING") valid=parse_bool(value,settings.dynamic_drawing);
+            else if (key=="EMPTYDUFFEL") valid=parse_empty_duffel(value,settings.empty_duffel);
             else if (key=="VISIBILITYCHECKMS")
                 valid=parse_int(value,settings.visibility_check_ms,50,1000);
             else if (key=="HOLSTERTIMEOUTMS")
@@ -630,7 +649,9 @@ void log_bindings() {
         " | RetrieveAnimation="+std::to_string(settings.retrieve_animation)+
         " | ParachuteAsBackpack="+std::to_string(settings.parachute_backpack?1:0)+
         " | SlingWithoutBag="+std::to_string(settings.sling_without_bag?1:0)+
-        " | DynamicDrawing="+std::to_string(settings.dynamic_drawing?1:0)).c_str());
+        " | DynamicDrawing="+std::to_string(settings.dynamic_drawing?1:0)+
+        " | EmptyDuffel="+(settings.empty_duffel==EmptyDuffel::Always?"Always":
+            settings.empty_duffel==EmptyDuffel::Button?"Button":"Off")).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -1621,6 +1642,7 @@ bool draw_from_body(bool searched) {
     }
     return false;
 }
+namespace trunk_duffel { bool button(); } // trunk_duffel.h, included below
 void toggle_stow() {
     if (quick.phase!=QuickPhase::Idle) {
         stop_quick("[CarryAll] Pending stow cancelled");return;
@@ -1630,6 +1652,7 @@ void toggle_stow() {
         advance_draw();
         if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
     }
+    if (trunk_duffel::button()) return; // only with EmptyDuffel=Button, behind the car
     if (draw_from_body(false) || draw_slung_weapon()) return;
     start_quick();
 }
@@ -2051,9 +2074,24 @@ void begin_enumeration(const char* reason) {
     }
 }
 
+// Finds the direct child of `parent` with this item and slot. A zero parent means
+// the top of the inventory. INVENTORY::INVENTORY_GET_GUID_FROM_ITEMID, read-only.
+bool child_guid(uint32_t inventory,const Guid& parent,uint32_t item,uint32_t slot,Guid& out) {
+    vise_native_ctx_v1 call{};
+    out={};
+    return invoke_hash(0xE7A37576779202C1ULL,
+        {inventory,ptr(parent.bytes.data()),item,slot,ptr(out.bytes.data())},call) &&
+        call.return_count>=1 && (call.returns[0]&0xFF) && !zero_guid(out);
+}
+// The record that everything this character carries hangs under.
+bool character_branch(uint32_t inventory,Guid& out) {
+    const uint32_t slot=character_branch_slot(inventory);
+    return slot && child_guid(inventory,Guid{},CHARACTER_BRANCH_HASH,slot,out);
+}
+
 void start_scan() {
     if (scan.phase != Phase::Idle) { log("[CarryAll] Snapshot already running"); return; }
-    if (hidden.active || quick.phase!=QuickPhase::Idle) { log(("[CarryAll] Restore or cancel stow ("+settings.restore.label+") before scan").c_str()); return; }
+    if (quick.phase!=QuickPhase::Idle) { log("[CarryAll] Scan: wait for the current stow to finish"); return; }
     prepared={};
     uint64_t lo{},hi{};
     uint32_t id{};
@@ -2062,14 +2100,13 @@ void start_scan() {
     if (!get_player_inventory(lo,hi,id)) {
         log("[CarryAll] Scan: player inventory unavailable"); return;
     }
-    const bool current_anchor=get_weapon_guid(lo,hi,guid);
-    // A hand-carried bag may prevent holding a firearm. Try the already
-    // observed back point 9 for a READ-ONLY snapshot, not manual stow.
-    if (!current_anchor && weapon_at(lo,hi,PROVEN_BACK_POINT,guid)!=Probe::Found) {
-        log("[CarryAll] Scan: equip or sling a weapon at verified back point 9 first"); return;
-    }
-    if (!read_item(id,guid,item) || !same_guid(guid_at(item,0),guid)) {
-        log("[CarryAll] Scan: starting inventory record unavailable or inconsistent"); return;
+    // The scan climbs from one record to the top, then reads everything below.
+    // A held weapon can also prepare manual stow. Without one, start at the
+    // character's own record, so a snapshot works in any state.
+    const auto readable=[&] { return read_item(id,guid,item) && same_guid(guid_at(item,0),guid); };
+    const bool current_anchor=!hidden.active && get_weapon_guid(lo,hi,guid) && readable();
+    if (!current_anchor && !(character_branch(id,guid) && readable())) {
+        log("[CarryAll] Scan: no readable inventory record for this character"); return;
     }
 
     fs::path directory=snapshot_directory();
@@ -2108,7 +2145,7 @@ void start_scan() {
     scan.inventory=id;
     scan.anchor_weapon=guid_at(item,0);
     scan.manual_allowed=current_anchor;
-    scan.anchor_source=current_anchor?"current_weapon":"back_point_9_read_only";
+    scan.anchor_source=current_anchor?"current_weapon":"character_branch_read_only";
     scan.root=item;
     scan.root_guid=guid_at(item,0);
     scan.ancestors.insert(guid_text(scan.root_guid));
@@ -2173,6 +2210,8 @@ void release_after_hot_reload() {
         log("[CarryAll] Hot-loaded build; back weapon visibility restored");
 }
 
+#include "trunk_duffel.h"
+
 void VISE_CALL on_tick(void*, double) {
     if (first_tick) {
         first_tick=false;
@@ -2219,6 +2258,7 @@ void VISE_CALL on_tick(void*, double) {
             advance_scan();
         maintain_visibility();
         advance_draw();
+        trunk_duffel::tick();
     } catch (...) {
         log("[CarryAll] Snapshot/inspection failed; partial file retained");
         scan=Scan{};
@@ -2248,6 +2288,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     previous_scan=previous_cancel=previous_inspect=false;
     previous_restore=previous_manual=false;
     prepared={}; hidden={}; quick={}; draw_check={};
+    trunk_duffel::state={};
     keyboard_gesture={};controller_gesture={};
     last_vehicle_predicate=last_vehicle_handle=last_vehicle_entering=-2;
     try {
@@ -2262,7 +2303,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.4.0 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
+    log("[CarryAll] ASI v0.5.0 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
     return VISE_OK;
 }
 

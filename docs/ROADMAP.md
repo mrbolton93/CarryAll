@@ -1,6 +1,6 @@
 # Roadmap
 
-## Working now (v0.4.0)
+## Working now (v0.5.0)
 
 - [x] One-button virtual stow and retrieve with the original weapon, ammo and
       attachments.
@@ -11,19 +11,27 @@
 - [x] A visible parachute works as a backpack for stowing.
 - [x] Sling the weapon visibly with the same button when no bag is worn.
 - [x] Dynamic drawing: picks a carried weapon by stance and off hand.
+- [x] An empty duffel in the trunk of the current car, with the setting
+      `EmptyDuffel`. See EMPTY_DUFFEL.md.
 - [x] Local rolling log, exact refusal reasons and on-demand snapshots.
 
 ## Next
 
-- [ ] Publish v0.4.0.
+- [x] Publish v0.4.0.
 - [ ] Confirm with the reporter of issue 1 that the new version works.
 - [ ] Test on runners other than Larp More Better.
 
 ## Planned
 
-- [ ] v0.5.0: take an empty duffel from the trunk (player request). Needs
-      separate approval, because it adds an item. Still to find: whether the
-      game keeps an empty bag. Test on a backup save.
+- [ ] v0.5.1: CarryAll also removes its own empty duffel, so it does not use up
+      a place in the trunk. Needs a test of the game's remove call.
+- [ ] An empty duffel with a full trunk (player request). The game itself lets a
+      player wear a bag whatever the trunk space, so look there first instead of
+      adding a trunk place.
+- [ ] Other duffel colors. The empty one is always brown for now.
+- [ ] Empty duffel at the top of the trunk menu. The menu seems sorted by value;
+      no safe way to change that is known.
+- [ ] A stowed gun takes space in the bag, and a stored bag keeps its gun.
 
 ## Ideas, in suggested order
 

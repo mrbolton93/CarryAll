@@ -12,6 +12,7 @@ struct vise_str_view_t{const char* data;size_t size;};
 struct vise_handle_t{uint64_t id;};
 struct vise_native_ctx_v1{uint32_t size,arg_count,return_count,flags;uint64_t args[32],returns[16];};
 struct vise_plugin_info_v1{uint32_t size;uint16_t abi_major,abi_minor;vise_str_view_t name,version,author;};
+struct vise_target_image_info_v1{uint32_t size,coff_timestamp;uint64_t base_address,image_size;vise_str_view_t build;};
 struct vise_host_api_v1{
     uint32_t size;uint16_t abi_major,abi_minor;void* ctx;
     void(*log)(void*,int,vise_str_view_t);
@@ -21,4 +22,6 @@ struct vise_host_api_v1{
     int(*invoke_native)(void*,uint64_t,vise_native_ctx_v1*);
     void* invoke_interface;
     int(*resolve_native_name)(void*,vise_str_view_t,uint64_t*);
+    void* is_menu_open;
+    int(*target_image)(void*,vise_target_image_info_v1*);
 };

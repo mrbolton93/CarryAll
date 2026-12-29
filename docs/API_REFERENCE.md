@@ -184,3 +184,6 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
 - Do not call VISE::_POOL_SNAPSHOT or _POOL_SNAPSHOT_AT from CarryAll: a live
   stow crashed inside that VISE call. ENTITY::IS_ENTITY_VISIBLE is also not used,
   because no local script confirms its signature.
+- Never call INVENTORY::_ADD_INVENTORY_ITEM_TO_PED (CB938A84ADA7AA53). Its community
+  signature is wrong. It faulted live on 2026-12-28 and the game froze, although VISE
+  caught the fault. See EMPTY_DUFFEL.md.

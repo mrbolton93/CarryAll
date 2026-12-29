@@ -3,6 +3,24 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## v0.5.0 — an empty duffel from the trunk
+
+- New setting `EmptyDuffel`: `Always` (default) keeps one empty duffel in the
+  trunk of your current car, `Button` adds one with the stow button behind the
+  car, `Off` never adds one. Take it out with the game's own trunk menu. It is a
+  real bag: it hides a long gun, takes loot and can be stored again.
+- `Always` also applies after an update with an older INI that has no such line.
+  Add `EmptyDuffel=Off` under `[Gameplay]` if you do not want an added bag.
+- Never a second empty one, never past the trunk's normal size, and never while
+  you wear a bag. CarryAll adds the bag but does not remove it yet.
+- Works only with game version 1.0.2.1. With any other version this one feature
+  turns itself off and the log says why.
+- Live test on Larp More Better: `Always` with a six-place and a ten-place trunk,
+  taking the bag out, stowing and drawing, loot, storing it, and saving and
+  loading all passed. `Button`, `Off` and a full trunk are only tested offline.
+- Inventory snapshots no longer need a gun in the hands or on the back, and also
+  work while a gun is stowed. Player request. Tested live.
+
 ## v0.4.0 — parachute as a backpack, sling and dynamic drawing
 
 - A visible parachute now allows stowing, using the same button as a duffel. A
