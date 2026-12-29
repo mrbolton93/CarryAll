@@ -46,7 +46,7 @@ constexpr std::array<uint32_t, 15> BAG_ITEMS{
     0xFAE51158u};    // pink and red, Eris
 bool is_duffel(uint32_t item) { return std::find(BAG_ITEMS.begin(), BAG_ITEMS.end(), item) != BAG_ITEMS.end(); }
 constexpr uint32_t GAME_VERSION = 0x6AF783D4u;     // build time stored in the 1.0.2.1 executable
-constexpr uint64_t GAME_SIZE = 0x0B06D000u;
+constexpr uint64_t GAME_SIZE = 0x0B06D000u;        // its size in memory; native builds add to the end
 constexpr uint32_t TRUNK_SLOT = 0x23C538BEu;       // a vehicle's trunk
 constexpr std::array<uint32_t, 10> TRUNK_PLACES{   // hashes of "slotid_trunk_slot_0" to "_9"
     0x4161789Eu, 0x334BDC73u, 0x56FC23D3u, 0x487186BEu, 0x7A26EA28u,
@@ -246,7 +246,10 @@ void failed(const std::string& text) {
     say("off until the game restarts, after " + std::to_string(MOST_FAILURES) + " failures");
 }
 
-// Address of the loaded game, or 0 if it is not exactly the version we know.
+// Address of the loaded game, or 0 if it is not the version we know.
+// Native builds keep the version but can be larger: Tequila's adds its own parts after
+// the game's (0x0B073000), so the game's functions and data stay where they were.
+// code_ok() still compares every function before each request.
 uint64_t known_game() {
     constexpr auto needed = offsetof(vise_host_api_v1, target_image) + sizeof(decltype(vise_host_api_v1::target_image));
     if (api->abi_minor < 2 || api->size < needed || !api->target_image) {
@@ -259,10 +262,11 @@ uint64_t known_game() {
         say("stopped: VISE did not recognise the game");
         return 0;
     }
-    if (image.coff_timestamp != GAME_VERSION || image.image_size != GAME_SIZE) {
-        say("stopped: not game version 1.0.2.1 (0x" + hex32(image.coff_timestamp) + ")");
+    if (image.coff_timestamp != GAME_VERSION || image.image_size < GAME_SIZE) {
+        say("stopped: not game version 1.0.2.1 (0x" + hex32(image.coff_timestamp) + ", size 0x" + hex32(static_cast<uint32_t>(image.image_size)) + ")");
         return 0;
     }
+    if (image.image_size != GAME_SIZE) say("native build, size 0x" + hex32(static_cast<uint32_t>(image.image_size)));
     return image.base_address;
 }
 
