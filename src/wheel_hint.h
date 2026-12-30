@@ -15,6 +15,7 @@ enum Text : int { None, Offer, Chosen };
 std::atomic<int> text{None};
 std::atomic<uint32_t> button{XINPUT_GAMEPAD_DPAD_DOWN};
 std::atomic<uint64_t> key{};       // name of the key, up to 8 letters; 0 = show the controller button
+std::atomic<bool> playstation{};   // show PlayStation names and shapes instead of Xbox ones
 std::atomic<bool> simple{true};    // which of the two looks is on now
 std::atomic<bool> customize{};     // leave room for the game's own CUSTOMIZE (A)
 vise_handle_t handle{};
@@ -25,7 +26,8 @@ bool asked{}, shown{};
 constexpr float MIDDLE = 1037.1f, ICON = 30, BESIDE_DROP = 152, BESIDE_CUSTOMIZE = 320, WORD_GAP = 10.5f, EDGE = 1.5f;
 
 // arm: which way a D-pad button points, -1 for the others. See wheel_picture::d_pad.
-struct ButtonName { uint32_t mask; const char* letters; bool round; int arm; };
+using wheel_picture::Shape;
+struct ButtonName { uint32_t mask; const char* letters; bool round; int arm; Shape shape = Shape::None; };
 constexpr ButtonName BUTTONS[]{
     {XINPUT_GAMEPAD_DPAD_UP, "UP", false, 0}, {XINPUT_GAMEPAD_DPAD_RIGHT, "RIGHT", false, 1},
     {XINPUT_GAMEPAD_DPAD_DOWN, "DOWN", false, 2}, {XINPUT_GAMEPAD_DPAD_LEFT, "LEFT", false, 3},
@@ -33,7 +35,14 @@ constexpr ButtonName BUTTONS[]{
     {XINPUT_GAMEPAD_LEFT_SHOULDER, "LB", false, -1}, {XINPUT_GAMEPAD_RIGHT_SHOULDER, "RB", false, -1}, {PadLT, "LT", false, -1}, {PadRT, "RT", false, -1},
     {XINPUT_GAMEPAD_LEFT_THUMB, "L3", true, -1}, {XINPUT_GAMEPAD_RIGHT_THUMB, "R3", true, -1},
     {XINPUT_GAMEPAD_BACK, "VIEW", false, -1}, {XINPUT_GAMEPAD_START, "MENU", false, -1}};
+// Only the buttons that differ. The simple look has no shapes and shows the word in a box.
+constexpr ButtonName PLAYSTATION[]{
+    {XINPUT_GAMEPAD_A, "CROSS", false, -1, Shape::Cross}, {XINPUT_GAMEPAD_B, "CIRCLE", false, -1, Shape::Circle},
+    {XINPUT_GAMEPAD_X, "SQUARE", false, -1, Shape::Square}, {XINPUT_GAMEPAD_Y, "TRIANGLE", false, -1, Shape::Triangle},
+    {XINPUT_GAMEPAD_LEFT_SHOULDER, "L1", false, -1}, {XINPUT_GAMEPAD_RIGHT_SHOULDER, "R1", false, -1}, {PadLT, "L2", false, -1}, {PadRT, "R2", false, -1},
+    {XINPUT_GAMEPAD_BACK, "CREATE", false, -1}, {XINPUT_GAMEPAD_START, "OPTIONS", false, -1}};
 const ButtonName& button_name() {
+    if (playstation) for (const auto& entry : PLAYSTATION) if (entry.mask == button.load()) return entry;
     for (const auto& entry : BUTTONS) if (entry.mask == button.load()) return entry;
     return BUTTONS[2];
 }
@@ -110,7 +119,7 @@ bool prepare_picture() {
         gave_up = true; say("this runner is too old for pictures, using the simple look"); return false;
     }
     wheel_picture::Picture made;
-    if (!wheel_picture::paint(packed ? unpack(packed) : pad.letters, !packed && pad.round, packed ? -1 : pad.arm, static_cast<float>(screen_h) / 1080, made)) {
+    if (!wheel_picture::paint(packed ? unpack(packed) : pad.letters, !packed && pad.round, packed ? -1 : pad.arm, static_cast<float>(screen_h) / 1080, made, packed ? Shape::None : pad.shape)) {
         gave_up = true; say("Windows could not paint the picture, using the simple look"); return false;
     }
     uint64_t new_key = 0;

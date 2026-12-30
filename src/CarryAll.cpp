@@ -1,4 +1,4 @@
-// CarryAll v0.5.3 - one-key virtual stow, with read-only inventory diagnostics.
+// CarryAll v0.6.0 - one-key virtual stow, with read-only inventory diagnostics.
 // VISE 1.1 ABI prefix. Only trunk_duffel.h changes the inventory: an empty duffel.
 #include <windows.h>
 #include <hidsdi.h>
@@ -36,7 +36,7 @@
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.5.3";
+constexpr auto VERSION = "0.6.0";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
@@ -154,7 +154,7 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.5.3 - change these in game: VISE Menu > Extensions & Custom Menus > CarryAll.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.6.0 - change these in game: VISE Menu > Extensions & Custom Menus > CarryAll.
 ; Or edit the INI beside CarryAll.asi with the game closed.
 ; Reset everything: delete this file with the game closed. CarryAll writes a new one.
 ; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, DynamicDrawing and ResumeAfterVehicle).
@@ -175,10 +175,11 @@ SlingWithoutBag=1
 ; 0 = Off, only draw what the button put away.
 DynamicDrawing=1
 ResumeAfterVehicle=1
-; LongGunsPerBag: 1 or 2. With 2, hold your second long gun and press the button again.
+; LongGunsPerBag: 1, 2 or 3 in a duffel. A backpack or a parachute always holds one.
+; With a long gun in your hands, the button puts it in the bag, if there is room.
 ; With empty hands, the button takes them out again, last one first.
-; The game itself never lets you carry more than two long guns.
-LongGunsPerBag=2
+; The game itself never lets you carry more than two long guns outside the bag.
+LongGunsPerBag=3
 ; WheelStow: 1 = Stow from the weapon wheel, 0 = off. With the wheel open, highlight a long gun,
 ; press STOW beside DROP, then let the wheel close on that gun. STOW uses your CarryAll
 ; button or key: with InputMode=0 that is SecondButton, else Button.
@@ -231,6 +232,10 @@ SecondButton=DPadDown
 HoldMs=500
 ; Used only in mode 2 (100-1000 ms).
 DoubleTapMs=300
+; ButtonStyle: which buttons STOW shows in the weapon wheel: Auto, Xbox or PlayStation.
+; Auto = PlayStation while a DualSense or DualShock 4 is connected, else Xbox. With the
+; keyboard, STOW always shows your key.
+ButtonStyle=Auto
 
 [Diagnostics]
 ; Set optional diagnostics to None to disable. EmergencyRestore stays enabled.
@@ -262,6 +267,7 @@ struct ControllerBinding {
     std::string primary_label="LT", secondary_label="DPadDown";
 };
 enum class EmptyDuffel { Off, Always, Button };
+enum class ButtonStyle { Auto, Xbox, PlayStation }; // which buttons STOW shows
 struct Settings {
     KeyboardBinding keyboard{};
     ControllerBinding controller{};
@@ -272,8 +278,9 @@ struct Settings {
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
     bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, dynamic_drawing=true;
     EmptyDuffel empty_duffel=EmptyDuffel::Always;
+    ButtonStyle button_style=ButtonStyle::Auto;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
-    int long_guns_per_bag=2;
+    int long_guns_per_bag=3;
     bool wheel_stow=true;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
@@ -360,6 +367,13 @@ bool parse_empty_duffel(const std::string& value,EmptyDuffel& out) {
     if (v=="ALWAYS") {out=EmptyDuffel::Always;return true;}
     if (v=="BUTTON") {out=EmptyDuffel::Button;return true;}
     if (v=="OFF") {out=EmptyDuffel::Off;return true;}
+    return false;
+}
+bool parse_button_style(const std::string& value,ButtonStyle& out) {
+    const auto v=upper(value);
+    if (v=="AUTO") {out=ButtonStyle::Auto;return true;}
+    if (v=="XBOX") {out=ButtonStyle::Xbox;return true;}
+    if (v=="PLAYSTATION") {out=ButtonStyle::PlayStation;return true;}
     return false;
 }
 bool parse_keyboard_button(const std::string& value,Hotkey& out) {
@@ -535,6 +549,7 @@ bool apply_value(Settings& s,const std::string& sec,const std::string& key,const
         auto& b=s.controller;
         if (key=="BUTTON") return parse_pad_button(value,b.primary,b.primary_label);
         if (key=="SECONDBUTTON") return parse_pad_button(value,b.secondary,b.secondary_label);
+        if (key=="BUTTONSTYLE") return parse_button_style(value,s.button_style);
         return parse_timing(key,value,b.timing);
     }
     if (key=="RETRIEVEMODE") return parse_int(value,s.retrieve_mode,0,1);
@@ -544,7 +559,7 @@ bool apply_value(Settings& s,const std::string& sec,const std::string& key,const
     if (key=="PARACHUTEASBACKPACK") return parse_bool(value,s.parachute_backpack);
     if (key=="SLINGWITHOUTBAG") return parse_bool(value,s.sling_without_bag);
     if (key=="DYNAMICDRAWING") return parse_bool(value,s.dynamic_drawing);
-    if (key=="LONGGUNSPERBAG") return parse_int(value,s.long_guns_per_bag,1,2);
+    if (key=="LONGGUNSPERBAG") return parse_int(value,s.long_guns_per_bag,1,3);
     if (key=="WHEELSTOW") return parse_bool(value,s.wheel_stow);
     if (key=="EMPTYDUFFEL") return parse_empty_duffel(value,s.empty_duffel);
     if (key=="VISIBILITYCHECKMS") return parse_int(value,s.visibility_check_ms,50,1000);
@@ -1334,10 +1349,11 @@ bool promote_second() {
     log("[CarryAll] First long gun drawn; the other one stays stowed");
     return true;
 }
+size_t bag_limit(); // bag_store.h
 void maintain_second() {
     if (!second.active) return;
     // The menu can set LongGunsPerBag to 1 while two are stowed: show the second one again.
-    if (second.release || settings.long_guns_per_bag<2 || !hidden.active || hidden.cancel_requested) {release_second();return;}
+    if (second.release || bag_limit()<2 || !hidden.active || hidden.cancel_requested) {release_second();return;}
     if (second.checked==last_check) return; // same rhythm as maintain_visibility
     second.checked=last_check;
     const auto hands=hands_state(second.lo,second.hi,second.weapon);
@@ -1594,6 +1610,8 @@ void request_draw(uint64_t lo,uint64_t hi,uint32_t id,Guid weapon) {
         "[CarryAll] Animated draw requested for original weapon GUID":
         "[CarryAll] Instant draw requested for original weapon GUID");
 }
+#include "bag_limits.h"
+#include "bag_store.h"
 void retrieve_weapon() {
     // Never equip if a restore is still pending or the original weapon/bag
     // cannot be proven. A second press while stowed releases the intent.
@@ -1664,6 +1682,7 @@ void start_quick(bool as_second=false) {
     if (quick.phase!=QuickPhase::Idle || scan.phase!=Phase::Idle) {
         log("[CarryAll] Another operation is running"); return;
     }
+    if (!bag_store::room()) {log("[CarryAll] Stow refused: the bag has no room for another long gun");return;}
     uint64_t lo{},hi{};
     uint32_t id{};
     Guid target{};
@@ -1834,10 +1853,18 @@ bool can_stow_second() {
     uint64_t lo{},hi{};uint32_t id{};
     Guid held{};
     return settings.long_guns_per_bag>1 && hidden.active && hidden.override_applied &&
-        !hidden.cancel_requested && !hidden.suspended && !second.active &&
+        !hidden.cancel_requested && !hidden.suspended && !second.active && bag_store::room() &&
         get_player_inventory(lo,hi,id) && lo==hidden.lo && hi==hidden.hi && id==hidden.inventory &&
         get_weapon_guid(lo,hi,held) && !same_guid(held,hidden.weapon) &&
         target_held(lo,hi,held) && is_long_gun(id,held);
+}
+// A long gun in the hands that is not stowed already.
+bool holding_long_gun() {
+    uint64_t lo{},hi{};uint32_t id{};
+    Guid held{};
+    return get_player_inventory(lo,hi,id) && get_weapon_guid(lo,hi,held) && target_held(lo,hi,held) &&
+        !(hidden.active && same_guid(held,hidden.weapon)) && !(second.active && same_guid(held,second.weapon)) &&
+        is_long_gun(id,held);
 }
 // Last in, first out. The first gun stays stowed.
 void retrieve_second() {
@@ -1867,18 +1894,29 @@ void toggle_stow() {
             ", started "+ms(now-quick.started)+" ago; button was released for "+ms(now-toggle_released)).c_str());
         return;
     }
+    if (bag_store::busy()) {log("[CarryAll] Press ignored: a gun is still going into or out of the bag");return;}
+    // A long gun in the hands always goes in. It never makes another one come out, also when full.
+    const bool adding=bag_store::stowed()!=0 && holding_long_gun();
+    if (adding && !bag_store::room()) {log("[CarryAll] Not stowed: the bag is full");return;}
     if (hidden.active) {
         if (settings.long_guns_per_bag>1 && draw_check.active) {
             advance_draw();
             if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
         }
         if (can_stow_second()) {start_quick(true);return;}
+        if (adding) {log("[CarryAll] Not stowed: the gun in the bag is not ready for another one");return;}
+        if (bag_store::retrieve()) return;
         if (second.active) {retrieve_second();return;}
         retrieve_weapon();return;
     }
     if (draw_check.active) {
         advance_draw();
         if (draw_check.active) {log("[CarryAll] Draw confirmation pending");return;}
+    }
+    if (bag_store::any()) {
+        if (adding) start_quick();
+        else bag_store::retrieve(); // moves nothing when there is no free place on the body
+        return;
     }
     if (trunk_duffel::button()) return; // only with EmptyDuffel=Button, behind the car
     if (draw_from_body(false) || draw_slung_weapon()) return;
@@ -1938,7 +1976,7 @@ void request_holster() {
     const bool parachute=quick.parachutes==1;
     // The completed search found no bag at all: sling instead of refusing. A bag
     // that exists but fails validation is still refused below.
-    const bool sling=settings.sling_without_bag && !quick.second && !parachute && !quick.matches && !quick.parachutes;
+    const bool sling=settings.sling_without_bag && !quick.second && !bag_store::any() && !parachute && !quick.matches && !quick.parachutes;
     if (!sling && zero_guid(quick.parent) && !parachute) {
         stop_quick("[CarryAll] Stow refused: expected bag container not found"); return;
     }
@@ -1980,6 +2018,9 @@ void request_holster() {
         return;
     }
     if (quick.second && (!hidden.active || !same_guid(quick.parent,hidden.parent) || !same_guid(bag,hidden.bag))) {
+        stop_quick("[CarryAll] Stow refused: this is not the bag that holds the first long gun"); return;
+    }
+    if (!sling && !bag_store::same_bag(quick.parent,bag)) {
         stop_quick("[CarryAll] Stow refused: this is not the bag that holds the first long gun"); return;
     }
     uint64_t unarmed{};
@@ -2094,6 +2135,8 @@ void advance_quick() {
         if (now-quick.stable_since<std::chrono::milliseconds(250)) return;
     }
 
+    if (bag_store::take(quick.lo,quick.hi,quick.inventory,quick.target,quick.parent,quick.bag)) {quick={};return;}
+    log("[CarryAll] Not a gun you own, or it could not be checked: hiding it instead");
     if (quick.second) {
         const auto done=quick;
         quick={};
@@ -2488,6 +2531,12 @@ int wheel_place(float right,float up,float least=16000.0f) {
 // Live log 2026-12-29: the game reports its wheel control for only 0.1 s, although the wheel
 // stays open. So remember which button was just pressed at that moment. The wheel counts as
 // open for as long as that button is held. On the keyboard, only Tab is recognised.
+// Steam Input can show a PlayStation controller as an Xbox one. So Auto asks whether a
+// PlayStation controller is connected, not which of the two CarryAll reads.
+bool show_playstation_buttons() {
+    if (settings.button_style==ButtonStyle::Auto) return playstation_pad::connected();
+    return settings.button_style==ButtonStyle::PlayStation;
+}
 struct WheelInput {
     bool open{}, action{}, tab{}, key{};
     uint32_t down{}, opener{};
@@ -2553,7 +2602,7 @@ int wheel_key() { return settings.keyboard.timing.enabled?wheel_hotkey().key:0; 
 bool can_offer_wheel_stow() {
     uint64_t lo{},hi{};uint32_t id{};
     if (!get_player_inventory(lo,hi,id) || vehicle_state(lo,hi)!=VehicleState::OnFoot) return false;
-    if (hidden.active && (second.active || settings.long_guns_per_bag<2)) return false; // no room
+    if (!bag_store::room()) return false;
     Guid gun{};
     for (const uint32_t point:{0u,1u,BACK_LONG_GUN,OFF_HAND_LONG_GUN}) {
         if (weapon_at(lo,hi,point,gun)!=Probe::Found ||
@@ -2686,6 +2735,7 @@ void track_wheel(Clock::time_point now) {
         w.button=w.tab?wheel_key()!=0:button!=0 && !(button&w.opener);
         w.place=-1;w.here=true;w.moved=0;w.most={};w.normal=false;
         look_at_place(-1); // until the stick moves, the wheel highlights what is in the hands
+        wheel_hint::playstation=!w.tab && show_playstation_buttons();
         wheel_hint::open(w.offer && w.button,button,w.tab?wheel_hotkey().label:std::string());
         // A new wheel is a new choice: a stow that still waits for a gun ends here.
         if (wheel.armed && wheel.closed) {wheel={};log("[CarryAll] Wheel stow cancelled: the wheel was opened again");}
@@ -2789,7 +2839,7 @@ void advance_wheel() {
     // The stow takes the gun away again, so learn its slot now.
     if (slot_choice.place>=0 && (!same_guid(held,slot_choice.before) || carried_long_guns(lo,hi,id).size()==2)) learn_slot(held);
     const bool as_second=hidden.active;
-    if (as_second && !can_stow_second()) {stop("[CarryAll] Wheel stow refused: no room for another long gun");return;}
+    if (!bag_store::room() || bag_store::busy() || (as_second && !can_stow_second())) {stop("[CarryAll] Wheel stow refused: no room for another long gun");return;}
     wheel={};
     start_quick(as_second);
 }
@@ -2833,7 +2883,7 @@ void VISE_CALL on_tick(void*, double) {
             draw_check={};wheel={};
             if (quick.phase!=QuickPhase::Idle)
                 stop_quick("[CarryAll] Stow cancelled; weapon remains in inventory");
-            else restore_visibility();
+            else {restore_visibility();bag_store::state.give_back=bag_store::any();}
         }
         else if (!menu_open && (key_toggle || pad_toggle)) {
             log(key_toggle?"[CarryAll] Keyboard toggle":"[CarryAll] Controller toggle");
@@ -2858,6 +2908,7 @@ void VISE_CALL on_tick(void*, double) {
             advance_scan();
         maintain_visibility();
         maintain_second();
+        bag_store::tick();
         advance_draw();
         advance_wheel();
 #ifdef CARRYALL_TEST_BUILD
@@ -2894,7 +2945,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     api=host; first_tick=true;
     previous_scan=previous_cancel=previous_inspect=false;
     previous_restore=previous_manual=false;
-    prepared={}; hidden={}; quick={}; draw_check={}; second={}; wheel={}; wheel_input={};
+    prepared={}; hidden={}; quick={}; draw_check={}; second={}; wheel={}; wheel_input={}; bag_store::state={};
     trunk_duffel::state={};
     settings_menu::reset();
     keyboard_gesture={};controller_gesture={};
@@ -2908,13 +2959,13 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
          " host ABI="+std::to_string(host->abi_major)+"."+std::to_string(host->abi_minor)).c_str());
     load_settings();
 #ifdef CARRYALL_TEST_BUILD
-    log("[CarryAll] TEST BUILD: wheel probe");
+    log("[CarryAll] TEST BUILD: wheel probe, real stow 2");
 #endif
     try {initialize_controller();}
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.5.3 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
+    log("[CarryAll] ASI v0.6.0 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
     return VISE_OK;
 }
 
@@ -2923,6 +2974,7 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
     // Shutdown may not run on the active script thread. Do not invoke natives here.
     if (hidden.active)
         log("[CarryAll] Shutdown with visibility active; restore before unloading or restart game");
+    if (bag_store::any()) log("[CarryAll] Shutdown with guns in the bag; they are in the trunk");
     api->unregister_tick(api->ctx,tick);
     settings_menu::shutdown();
     wheel_hint::stop();

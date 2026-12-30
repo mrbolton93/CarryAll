@@ -41,7 +41,17 @@ static int draw_sprite(vise_native_ctx_v1* c);
 static int resolve(void*,vise_str_view_t v,uint64_t* out){
     const std::string n(v.data,v.size);*out=std::hash<std::string>{}(n)|1;names[*out]=n;return VISE_OK;
 }
+// A gun that is really taken off the body, and comes back.
+static int moves_out=0,moves_in=0;static bool move_fails=false,comes_back=true,gun_is_lost=false,player_gone=false;
 static int call_native(void*,uint64_t hash,vise_native_ctx_v1* c){
+    if(hash==bag_store::OFF_THE_BODY||hash==bag_store::BACK_TO_BODY){
+        assert(c->arg_count==2&&c->args[0]==inventory_now&&!in_vehicle);if(move_fails)return VISE_ERR_NOT_SUPPORTED;
+        const auto gun=u32(reinterpret_cast<const unsigned char*>(c->args[1]));c->return_count=1;c->returns[0]=1638400;
+        const auto at=point_of(gun);
+        if(hash==bag_store::OFF_THE_BODY){++moves_out;assert(at==9||at==10);assert(visible[at]);place.erase(at);if(gun_is_lost)records.erase(gun);}
+        else{++moves_in;assert(at==99&&!(place.count(9)&&place.count(10)));if(comes_back)place[place.count(9)?10:9]=gun;}
+        return VISE_OK;
+    }
     if(hash==wheel_hint::SCREEN_SIZE){const int32_t w=2560,h=1440;std::memcpy(reinterpret_cast<void*>(c->args[0]),&w,4);std::memcpy(reinterpret_cast<void*>(c->args[1]),&h,4);return VISE_OK;}
     if(hash==wheel_hint::DRAW_SPRITE)return draw_sprite(c);
     const auto n=hash==0xE2DA35F466854298ULL?std::string("IN_VEHICLE"):hash==0xE5D157829F6B52FEULL?std::string("VEHICLE"):
@@ -49,7 +59,11 @@ static int call_native(void*,uint64_t hash,vise_native_ctx_v1* c){
     auto* a=c->args;c->return_count=1;c->returns[0]=1;
     const auto id_at=[](uint64_t p){return u32(reinterpret_cast<const unsigned char*>(p));};
     const auto put=[](uint64_t p,const Record& r,size_t size){std::memcpy(reinterpret_cast<void*>(p),r.bytes.data(),size);};
-    if(n=="PLAYER::PLAYER_PED_ID"){c->return_count=2;c->returns[0]=100;c->returns[1]=101;}
+    if(n=="WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID"){const uint32_t v=30;std::memcpy(reinterpret_cast<void*>(a[2]),&v,4);}
+    else if(n=="WEAPON::_GET_CURRENT_AMMO_TYPE_FROM_GUID")c->returns[0]=0x1234;
+    else if(n=="WEAPON::GET_PED_AMMO_BY_TYPE")c->returns[0]=120;
+    else if(n=="PLAYER::PLAYER_PED_ID"&&player_gone)c->returns[0]=0;
+    else if(n=="PLAYER::PLAYER_PED_ID"){c->return_count=2;c->returns[0]=100;c->returns[1]=101;}
     else if(n=="INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED")c->returns[0]=inventory_now;
     else if(n=="WEAPON::_GET_CURRENT_PED_WEAPON_GUID"){if(place.count(0))put(a[2],records.at(place[0]),16);else c->returns[0]=0;}
     else if(n=="INVENTORY::INVENTORY_GET_INVENTORY_ITEM"){const auto id=id_at(a[1]);if(records.count(id))put(a[2],records[id],128);else c->returns[0]=0;}
@@ -82,6 +96,7 @@ static int call_native(void*,uint64_t hash,vise_native_ctx_v1* c){
     else if(n=="PED::IS_PED_GETTING_INTO_A_VEHICLE")c->returns[0]=0;
     else if(n=="DRAW"){
         const auto gun=id_at(a[2]);const auto point=point_of(gun);
+        if(point==99){assert(bag_store::state.step==bag_store::Step::Returning);++draws;put_away();place[0]=gun;return VISE_OK;}
         assert(point==9||point==10);assert(visible[point]); // shown before it is drawn
         ++draws;draw(gun);
     }
@@ -154,7 +169,7 @@ static void later(int ms){
     const auto back=[ms](Clock::time_point& t){if(t!=Clock::time_point{})t-=std::chrono::milliseconds(ms);};
     for(auto* t:{&last_check,&second.checked,&second.missing_since,&hidden.resume_deadline,&hidden.child_gap_until,
         &quick.next,&quick.deadline,&quick.stable_since,&draw_check.next,&draw_check.deadline,
-        &wheel.held_since,&wheel.deadline,&wheel_input.opened,&slot_choice.closed,&wheel_probe::next})back(*t);
+        &wheel.held_since,&wheel.deadline,&wheel_input.opened,&slot_choice.closed,&wheel_probe::next,&bag_store::state.started,&bag_store::state.next,&bag_store::state.no_bag,&bag_store::state.no_player})back(*t);
     for(auto& t:wheel_input.since)back(t);
 }
 static void run(int ticks=20){
@@ -171,7 +186,7 @@ static bool hides(uint32_t gun){
 static void nothing_left_hidden(){assert(visible[9]&&visible[10]);assert(!hidden.active&&!second.active);}
 static bool said(const char* text){return logged.find(text)!=std::string::npos;}
 static void reset(std::map<uint32_t,uint32_t> guns){
-    slot_guns.clear();slot_choice={};hidden={};second={};quick={};slung={};draw_check={};wheel={};wheel_input={};prepared={};pad=0;stick_x=stick_y=0;
+    slot_guns.clear();slot_choice={};bag_store::state={};hidden={};second={};quick={};slung={};draw_check={};wheel={};wheel_input={};prepared={};pad=0;stick_x=stick_y=0;
     holstering=wheel_down=in_vehicle=visibility_fails=false;longarm_call=true;inventory_now=LUCIA_INVENTORY;
     place=std::move(guns);for(auto& v:visible)v=true;
     set_children(BAGS,{BAG});write32(records[BAG],0x24,BAG_SLOT);
@@ -198,21 +213,22 @@ int main(){
     // An INI from before v0.5.3 does not have the new keys, so their defaults apply. Its own key stays.
     {std::ofstream ini("CarryAll.ini");ini<<"[Gameplay]\nEmptyDuffel=Off\nDynamicDrawing=1\n[Keyboard]\nInputMode=3\nButton=F12\nSecondButton=Shift\n[Controller]\nEnabled=0\n";}
     assert(vise_plugin_init(&host,&info)==VISE_OK);
-    assert(settings.long_guns_per_bag==2&&settings.wheel_stow&&wheel_pad_button()==0&&wheel_key()==VK_F1+11&&said("TEST BUILD"));
-    {std::istringstream ini("[Gameplay]\nLongGunsPerBag=3\nWheelStow=0\n");read_settings(ini);
-     assert(settings.long_guns_per_bag==2&&!settings.wheel_stow&&said("Invalid INI setting GAMEPLAY.LONGGUNSPERBAG"));}
+    assert(settings.long_guns_per_bag==3&&settings.wheel_stow&&wheel_pad_button()==0&&wheel_key()==VK_F1+11&&said("TEST BUILD"));
+    {std::istringstream ini("[Gameplay]\nLongGunsPerBag=4\nWheelStow=0\n");read_settings(ini);
+     assert(settings.long_guns_per_bag==3&&!settings.wheel_stow&&said("Invalid INI setting GAMEPLAY.LONGGUNSPERBAG"));}
     {std::istringstream ini("[Gameplay]\nLongGunsPerBag=1\n");read_settings(ini);assert(settings.long_guns_per_bag==1);}
     {std::istringstream ini(DEFAULT_INI);
      const auto old=settings;settings=Settings{};read_settings(ini);
-     assert(settings.long_guns_per_bag==2&&settings.wheel_stow&&settings.keyboard.timing.mode==0&&settings.keyboard.primary.key==VK_RBUTTON&&wheel_key()=='2');
+     assert(settings.long_guns_per_bag==3&&settings.wheel_stow&&settings.keyboard.timing.mode==0&&settings.keyboard.primary.key==VK_RBUTTON&&wheel_key()=='2');
      settings.keyboard.secondary={VK_SHIFT,false,true,false,"Shift"};assert(wheel_key()==VK_RBUTTON); // Shift is only held
      settings=old;}
     settings.empty_duffel=EmptyDuffel::Off;settings.controller.timing.enabled=false;on_tick(nullptr,0);
 
-    // Limit 1: a press with another gun in the hands takes the stowed one out, as before.
+    // Limit 1: a press with another gun in the hands moves nothing. With empty hands the stowed one comes out.
     reset({{0,RIFLE}});settings.long_guns_per_bag=1;settings.wheel_stow=false;longarm_calls=0;
     press();run();assert(hides(RIFLE));
-    place[0]=SHOTGUN;press();run();assert(place[0]==RIFLE&&!second.active&&longarm_calls==0);nothing_left_hidden();
+    place[0]=SHOTGUN;press();run();assert(place[0]==SHOTGUN&&hides(RIFLE)&&!second.active&&said("the bag is full"));
+    put_away();press();run();assert(place[0]==RIFLE);nothing_left_hidden();
     // Limit 1: a gun that ends up in the off hand is not hidden, as before.
     reset({{0,RIFLE},{9,SHOTGUN}});settings.long_guns_per_bag=1;press();run(60);
     assert(point_of(RIFLE)==10&&said("did not reach verified point 9"));nothing_left_hidden();
@@ -415,6 +431,21 @@ int main(){
     press();assert(wheel.armed);
     mock_keys[VK_TAB]=false;run();assert(hides(RIFLE));
     pad=0;run(1);reset({{0,RIFLE}});open_wheel(0,LB);assert(on_screen()=="A STOW");
+    // PlayStation buttons, simple look and picture. Opened with the keyboard, STOW still shows the key.
+    {
+        const auto old=settings.controller;settings.button_style=ButtonStyle::PlayStation;
+        const std::pair<uint32_t,const char*> names[]{{XINPUT_GAMEPAD_A,"CROSS STOW"},{XINPUT_GAMEPAD_B,"CIRCLE STOW"},{XINPUT_GAMEPAD_X,"SQUARE STOW"},
+            {XINPUT_GAMEPAD_Y,"TRIANGLE STOW"},{XINPUT_GAMEPAD_RIGHT_SHOULDER,"R1 STOW"},{PadLT,"L2 STOW"},{PadRT,"R2 STOW"},{XINPUT_GAMEPAD_START,"OPTIONS STOW"},
+            {XINPUT_GAMEPAD_BACK,"CREATE STOW"},{XINPUT_GAMEPAD_LEFT_THUMB,"L3 STOW"},{XINPUT_GAMEPAD_DPAD_DOWN,"DOWN STOW"}};
+        for(const auto& [mask,text]:names){
+            settings.controller.timing.mode=3;settings.controller.primary=mask;pad=0;run(2);reset({{0,RIFLE}});run(2);open_wheel(0,LB);assert(on_screen()==text);
+            wheel_picture::Picture made;const auto& b=wheel_hint::button_name();const int objects=mock_gdi_objects,shapes=mock_shapes;
+            assert(wheel_picture::paint(b.letters,b.round,b.arm,1.0f,made,b.shape)&&mock_gdi_objects==objects&&(mock_shapes>shapes)==(b.shape!=wheel_hint::Shape::None));
+        }
+        pad=0;run(2);reset({{0,RIFLE}});tab_wheel();assert(on_screen()=="F12 STOW");mock_keys[VK_TAB]=false;run(2);
+        settings.controller=old;settings.button_style=ButtonStyle::Xbox;pad=0;run(1);reset({{0,RIFLE}});open_wheel(0,LB);assert(on_screen()=="A STOW");
+        settings.button_style=ButtonStyle::Auto;
+    }
     // STOW follows the highlighted place: left and bottom are for long guns.
     assert(wheel_place(0,32767)==0&&wheel_place(32767,0)==2&&wheel_place(0,-32768)==4&&wheel_place(-32768,0)==6&&wheel_place(-23000,23000)==7&&wheel_place(9000,9000)==-1);
     pad=0;run(2);reset({{0,PISTOL},{9,RIFLE},{10,SHOTGUN}});open_wheel(0,LB);assert(on_screen().empty()); // the pistol in the hands is highlighted
@@ -484,6 +515,80 @@ int main(){
     assert(said("WHEEL PROBE: open selected=0000ABCD current(0,0)=298D4E30"));
     assert(said("carried 0=298D4E30:00000000 9=CF339C0D:00000000")&&said("WHEEL PROBE: closed"));
     size_t lines=0;for(size_t at=0;(at=logged.find("selected=",at))!=std::string::npos;++at)++lines;assert(lines==2);
+
+    // ---- Guns that are really put in the bag ----
+    // Everything above ran with guns that are not in the weapon locker: those are hidden, as before.
+    assert(moves_out==0&&moves_in==0);
+    enum : uint32_t { LOCKER=40, SCOPE=41 };
+    add(LOCKER,LUCIA,bag_store::LOCKER_HASH,bag_store::LOCKER_SLOT);
+    for(uint32_t gun:{RIFLE,SHOTGUN,PISTOL,THIRD}){write32(records[gun],0x14,LOCKER);std::erase(children[LUCIA],gun);}
+    set_children(LUCIA,children[LUCIA]);set_children(LOCKER,{RIFLE,SHOTGUN,PISTOL,THIRD});
+    add(SCOPE,SHOTGUN,0xAAAA0001,0xBBBB0001);
+    const auto fresh=[&](std::map<uint32_t,uint32_t> guns){reset(std::move(guns));moves_out=moves_in=draws=0;};
+    const auto in_bag=[&](uint32_t gun){return point_of(gun)==99&&std::any_of(bag_store::state.guns.begin(),bag_store::state.guns.end(),[&](const auto& s){return u32(s.gun.bytes.data())==gun;});};
+    const auto clean=[&]{assert(!bag_store::any());nothing_left_hidden();};
+    // The chosen gun goes in, not the one in the off hand, and comes back into the hands.
+    fresh({{0,SHOTGUN},{10,RIFLE}});press();run();
+    assert(in_bag(SHOTGUN)&&point_of(RIFLE)==10&&moves_out==1&&said("in: ")&&said("SAME")&&!hidden.active&&visible[9]&&visible[10]);
+    run(100);assert(in_bag(SHOTGUN)&&moves_in==0);
+    press();run();assert(place[0]==SHOTGUN&&moves_in==1&&draws==1&&!said("DIFFERENT")&&!said("DO NOT SAVE"));clean();
+    // Both, last in, first out.
+    const auto both=[&]{fresh({{0,RIFLE},{9,SHOTGUN}});press();run();draw(SHOTGUN);press();run();assert(in_bag(RIFLE)&&in_bag(SHOTGUN));};
+    both();press();run();assert(place[0]==SHOTGUN&&in_bag(RIFLE));
+    press();run();assert(in_bag(SHOTGUN)&&in_bag(RIFLE)); // and back in
+    press();run();put_away();run();press();run();assert(place[0]==RIFLE&&point_of(SHOTGUN)!=99);clean();
+    // The bag is full: nothing moves while a third gun is in the hands. Put away, one comes out.
+    both();place[0]=THIRD;press();run();assert(place[0]==THIRD&&in_bag(SHOTGUN)&&in_bag(RIFLE)&&moves_in==0&&said("the bag is full"));
+    put_away();press();run();assert(place[0]==SHOTGUN&&in_bag(RIFLE)&&point_of(THIRD)!=99);
+    both();place[10]=THIRD;place[9]=RIFLE+100;add(RIFLE+100,LOCKER,0xB371B958,0x7A78C04D);press();run();
+    assert(in_bag(RIFLE)&&in_bag(SHOTGUN)&&!place.count(0)&&point_of(THIRD)==10&&moves_in==0&&draws==0&&said("two long guns are already carried"));
+    // Three fit in a duffel. Another gun in the slot of a stowed one goes in too, and the last one comes out first.
+    both();settings.long_guns_per_bag=3;place[0]=THIRD;press();run();assert(in_bag(RIFLE)&&in_bag(SHOTGUN)&&in_bag(THIRD)&&moves_out==3&&said("3 of 3 in the duffel"));
+    place[0]=RIFLE+100;press();run();assert(place[0]==RIFLE+100&&bag_store::state.guns.size()==3&&moves_in==0&&said("the bag is full"));
+    place.clear();press();run();assert(place[0]==THIRD);put_away();press();run();assert(place[0]==SHOTGUN&&in_bag(RIFLE));
+    place.clear();press();run();assert(place[0]==RIFLE);clean();
+    // A press right after another one does nothing (a bounced key).
+    fresh({{0,RIFLE}});press();press();run();assert(in_bag(RIFLE)&&moves_out==1&&moves_in==0);
+    comes_back=false;press();press();assert(said("still going into or out of the bag"));run();comes_back=true;assert(place[0]==RIFLE&&moves_out==1);
+    // To the back without drawing.
+    fresh({{0,RIFLE}});settings.retrieve_mode=1;press();run();press();run();assert(point_of(RIFLE)==9&&draws==0);clean();
+    // From the wheel, and no STOW once the bag is full.
+    fresh({{0,RIFLE},{9,SHOTGUN}});wheel_down=true;press();wheel_down=false;run(2);draw(SHOTGUN);run();assert(in_bag(SHOTGUN)&&point_of(RIFLE)!=99);
+    both();place[0]=THIRD;assert(!can_offer_wheel_stow());
+    // Bag dropped, in the hand, or another one: the guns come back, not drawn. A short gap changes nothing.
+    both();set_children(BAGS,{});run(3);set_children(BAGS,{BAG});run(30);assert(in_bag(RIFLE)&&in_bag(SHOTGUN));
+    both();set_children(BAGS,{});run(60);assert(point_of(RIFLE)!=99&&point_of(SHOTGUN)!=99&&moves_in==2&&draws==0);clean();
+    both();write32(records[BAG],0x24,HAND_BAG_SLOT);run(60);clean();assert(moves_in==2);
+    both();set_children(BAGS,{OTHER_BAG});run(60);clean();assert(moves_in==2);
+    // No place on the body: they stay in the locker.
+    both();place[0]=THIRD;place[9]=RIFLE+100;set_children(BAGS,{});run(60);assert(moves_in==0&&said("look in the trunk"));clean();
+    // The second gun never goes into another bag.
+    fresh({{0,RIFLE}});press();run();place[0]=SHOTGUN;set_children(BAGS,{OTHER_BAG});press();run(3);assert(moves_out==1);run(60);clean();
+    // Vehicle: nothing moves during the ride, also with the bag in the hand slot.
+    both();in_vehicle=true;write32(records[BAG],0x24,HAND_BAG_SLOT);run(200);press();run();assert(in_bag(RIFLE)&&moves_in==0);
+    in_vehicle=false;run(20);assert(in_bag(RIFLE));write32(records[BAG],0x24,BAG_SLOT);run(100);assert(in_bag(RIFLE)&&in_bag(SHOTGUN)&&moves_in==0);
+    // Loading a save or another character: forgotten, nothing is moved.
+    both();player_gone=true;run(20);player_gone=false;run(5);assert(moves_in==0&&said("a save is loading"));clean();
+    both();player_gone=true;run(3);player_gone=false;run(5);assert(in_bag(RIFLE));
+    both();inventory_now=JASON_INVENTORY;run(2);inventory_now=LUCIA_INVENTORY;run(5);assert(moves_in==0);clean();
+    // Taken from the trunk meanwhile, or sold.
+    both();place[9]=SHOTGUN;run(10);assert(in_bag(RIFLE)&&bag_store::state.guns.size()==1&&said("on the body again"));
+    {const auto copy=records[RIFLE];records.erase(RIFLE);run(10);clean();assert(said("no longer owned"));records[RIFLE]=copy;}
+    // Emergency key, a lower limit, and a call that fails.
+    both();mock_keys['P']=mock_keys[VK_CONTROL]=mock_keys[VK_SHIFT]=true;on_tick(nullptr,0);
+    mock_keys['P']=mock_keys[VK_CONTROL]=mock_keys[VK_SHIFT]=false;run(60);clean();assert(moves_in==2);
+    both();settings.long_guns_per_bag=1;run(40);assert(in_bag(RIFLE)&&point_of(SHOTGUN)!=99&&bag_store::state.guns.size()==1);
+    fresh({{0,RIFLE}});move_fails=true;press();run();assert(hides(RIFLE)&&!bag_store::any());move_fails=false; // hidden instead
+    both();move_fails=true;press();run();assert(in_bag(SHOTGUN));move_fails=false;press();run();assert(place[0]==SHOTGUN);
+    // It has to be drawn to come back, and the loss of a gun is reported.
+    fresh({{0,RIFLE}});press();run();comes_back=false;press();run();assert(place[0]==RIFLE&&draws==1);comes_back=true;clean();
+    {const auto copy=records[RIFLE];fresh({{0,RIFLE}});gun_is_lost=true;press();run();assert(said("DO NOT SAVE"));clean();gun_is_lost=false;records[RIFLE]=copy;}
+    // A found gun is hidden, also next to one that was put in.
+    write32(records[RIFLE],0x24,0x1D2757A5);fresh({{0,RIFLE},{9,SHOTGUN}});press();run();assert(hides(RIFLE)&&moves_out==0);
+    draw(SHOTGUN);press();run();assert(in_bag(SHOTGUN)&&hides(RIFLE));press();run();assert(place[0]==SHOTGUN&&hides(RIFLE)&&!bag_store::any());
+    put_away();run();press();run();assert(place[0]==RIFLE);clean();
+    std::cout<<"PASS: guns really in the bag\n";
     vise_plugin_shutdown(&host);assert(!hud);
     std::cout<<"PASS: two long guns per bag, weapon wheel stow, wheel probe\n";
+    return 0; // bag_limits.cpp includes this file under another name
 }

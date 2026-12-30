@@ -136,8 +136,8 @@ std::vector<Row> rows() {
             "No bag? The button puts the gun on your back in plain sight.",
             [](S s) { return on_off(s.sling_without_bag); }),
         list("Gameplay", "LongGunsPerBag", "Long guns per bag",
-            "With two, hold the second long gun and press the button again.",
-            plain({"1", "2"}), [](S s) { return std::to_string(s.long_guns_per_bag); }),
+            "In a duffel. A backpack or a parachute always holds one.",
+            plain({"1", "2", "3"}), [](S s) { return std::to_string(s.long_guns_per_bag); }),
         toggle("Gameplay", "WheelStow", "Stow from the weapon wheel",
             "In the open wheel, highlight a long gun, press STOW (your CarryAll button), then close the wheel on that gun.",
             [](S s) { return on_off(s.wheel_stow); }),
@@ -203,6 +203,12 @@ std::vector<Row> rows() {
         number("Controller", "DoubleTapMs", "Button double tap time (ms)", "Longest pause between the two taps.", 100, 1000, 50,
             [](S s) { return std::to_string(s.controller.timing.double_tap_ms); },
             [](S s) { return s.controller.timing.enabled && s.controller.timing.mode == 2; }),
+
+        list("Controller", "ButtonStyle", "STOW button style",
+            "The buttons that STOW shows in the weapon wheel. Automatic: PlayStation while a DualSense or DualShock 4 is connected.",
+            {{"Automatic", "Auto"}, {"Xbox", "Xbox"}, {"PlayStation", "PlayStation"}},
+            [](S s) { return std::string(s.button_style == ButtonStyle::Auto ? "Auto" : s.button_style == ButtonStyle::Xbox ? "Xbox" : "PlayStation"); },
+            [](S s) { return s.controller.timing.enabled; }),
 
         header("ADVANCED"),
         number("Gameplay", "VisibilityCheckMs", "Check hidden gun every (ms)",

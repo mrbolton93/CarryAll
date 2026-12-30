@@ -31,6 +31,8 @@ Use VISE_PLUGIN_ENTRY / VISE_PLUGIN_SHUTDOWN. Verify ABI major/minor and prefix 
 | WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID | h,buf,buf->b | loaded ammo out buffer |
 | INVENTORY::INVENTORY_GET_INVENTORY_ITEM | i32,buf,buf,b->b | 128-byte output record; current weapon matched GUID and hash |
 | INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_CHILD | i32,buf,i32,buf->b | inventory child traversal worked |
+| INVENTORY::_REMOVE_INVENTORY_ITEMS_BY_GUID (0x462AB879AFF3BBB1) | i32,buf | takes an owned long gun off the body; its record stays in the weapon locker (v0.6.0, 2026-12-30). The return value is not a yes or no |
+| INVENTORY::_REMOVE_INVENTORY_GUID_FOR_MOVE (0xD7510256C5C1AE15) | i32,buf | puts that gun back on the body in under 0.4 s, same ID, attachments and ammo (v0.6.0, 2026-12-30). The return value is not a yes or no |
 | INVENTORY::_SET_LONGARM_CARRY_LIMIT | i32,u32->b | native reported success at 6; wheel remained two slots |
 | INVENTORY::_RESET_LONGARM_CARRY_LIMIT | i32->b | native reported success |
 
