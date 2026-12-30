@@ -13,6 +13,8 @@
 - [x] Dynamic drawing: picks a carried weapon by stance and off hand.
 - [x] An empty duffel in the trunk of the current car, with the setting
       `EmptyDuffel`. See EMPTY_DUFFEL.md.
+- [x] The empty duffel comes in all 15 designs at random, and CarryAll removes it
+      again to make room or after a drop. Tested live 2026-12-28 and 2026-12-29.
 - [x] Settings page in VISE Menu. Tested live 2026-12-29.
 - [x] Two long guns per bag and STOW in the weapon wheel.
 - [x] DualSense and DualShock 4 read directly.
@@ -20,7 +22,6 @@
 
 ## Next
 
-- [x] Publish v0.4.0.
 - [ ] Confirm with the reporter of issue 1 that the new version works.
 - [ ] DualSense over Bluetooth and DualShock 4: wait for a player's report (issue 12).
 - [ ] Weapon wheel: confirm in the game that STOW follows a PlayStation controller (written in v0.5.3, simulated tests only).
@@ -28,11 +29,8 @@
 
 ## Planned
 
-- [x] v0.5.1: CarryAll also removes its own empty duffel, in the trunk and after a drop.
-      Tested live 2026-12-28.
 - [ ] An empty duffel in a full trunk. One extra place was tried live 2026-12-29 in a six-bag
       trunk and removed again: the game accepts the request, but no bag appears.
-- [x] v0.5.1: the empty duffel comes in all 15 designs at random. Seen live 2026-12-29.
 - [ ] Empty duffel at the top of the trunk menu. The menu seems sorted by value;
       no safe way to change that is known.
 - [ ] A stowed gun takes space in the bag, and a stored bag keeps its gun.

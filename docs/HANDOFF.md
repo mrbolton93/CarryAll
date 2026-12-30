@@ -5,7 +5,8 @@ Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
 local source, logs, and fresh observations take precedence when older notes
 describe pending tests that were later passed. Do not infer permission from
-access to a directory. When this was written, the latest published release was v0.4.0.
+access to a directory. Published versions are on the
+[Releases page](https://github.com/mrbolton93/CarryAll/releases).
 
 ## 1. Project purpose and maintainer preferences
 
@@ -102,7 +103,7 @@ prefix through resolve_native_name; no newer slots needed.
 Build script uses CMake with Visual Studio x64, source project version and
 C++20; CMake can locate SDK via -DCARRYALL_SDK_DIR. Output is
 `build\Release\CarryAll.asi`, copied to
-`releases\v0.4.0\CarryAll.asi`. Release includes default/config copy if not
+`releases\v<version>\CarryAll.asi`. Release includes default/config copy if not
 already present. Do not overwrite active player config. Keep old releases.
 Build.ps1 does not auto-install into the game. For source-only repository tree
 use the separately acquired SDK or -SdkDir pointing to the SDK root.
@@ -110,7 +111,7 @@ use the separately acquired SDK or -SdkDir pointing to the SDK root.
 Optional host test (not a game test):
 ```powershell
 $sdk = "$PWD\sdk\VISE-Offline-Luau-0.1.0-windows-x64"
-$plugin = (Resolve-Path ".\releases\v0.4.0\CarryAll.asi").Path
+$plugin = (Resolve-Path ".\releases\v<version>\CarryAll.asi").Path
 & "$sdk\bin\vise-sdk-host.exe" "$plugin"
 Write-Host "Exit code: $LASTEXITCODE"
 ```
@@ -158,7 +159,7 @@ or issue closure.
 | 0.3.5 | Unique back slot selection independent of secondary bag, identity-bound manual/quick stow, explicit placement swaps restore, expanded read-only diagnostic report. Live tests passed except vehicles; see 0.3.6. |
 | 0.3.6 | v0.3.5 live tests passed except vehicles: entry moves the worn bag to the hand slot, which cleared the stow. Keep the original bag's stow through confirmed vehicle transitions. Mock, Windows build and live tests passed for both characters. |
 | 0.3.7 | Live test reproduced refusal of an unlisted bag type (970D49AE). Removed the hash allowlist; owner, container and back slot decide. Mock, Windows build and live tests passed. |
-| 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Live tests passed except after leaving a vehicle; fix pending live test. |
+| 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. The first live test failed after leaving a vehicle; the fix passed live. Also sling without a bag and dynamic drawing, passed live. |
 | 0.5.0 | Empty duffel in the trunk of the current car (`EmptyDuffel` = Always, Button, Off). Adding one by test key and the setting `Always` passed live (six and ten places); `Button`, `Off` and a full trunk offline only. Snapshots work without a gun. |
 | 0.5.1 | The empty duffel leaves the trunk when the player comes with a bag, a dropped empty one is removed from the inventory and the ground, 15 random designs. Passed live with `Always` in a six-bag trunk, the final build on VISE 1.2.1. An extra place in a full trunk failed live and was removed. |
 | 0.5.3 | Two long guns per bag, STOW in the weapon wheel (`src/wheel_hint.h`, `src/wheel_picture.h`), settings page in VISE Menu (`src/settings_menu.h`), PlayStation controllers (`src/playstation_pad.h`, issue 12), native game builds (issue 13), extra presses during a stow ignored. The first three passed live with a controller and with keyboard and mouse. The maintainer has no PlayStation controller. |

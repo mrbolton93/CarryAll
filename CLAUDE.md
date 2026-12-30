@@ -90,6 +90,8 @@ file, and do not launch the game or stop processes. Keep a versioned copy under
 - Version coherently in source, CMake, build.ps1, default INI. Update
   changelog, API notes, roadmap, and HANDOFF status after a material verified
   milestone. Preserve historical observations and classify new evidence.
+- Before writing or changing any document, release note or mod site text, read
+  `docs/DOCUMENTATION.md` and follow its map, templates and release checklist.
 - Player README is a gameplay-facing guide with requirements and installation
   separate from developer build instructions. Preserve user-created branding,
   screenshot links/assets and MIT license. Only claim runner versions that have
