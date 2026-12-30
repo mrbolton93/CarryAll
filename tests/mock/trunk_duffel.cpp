@@ -268,14 +268,27 @@ int main(){
     // Seen on the player, then the object is gone (cutscene, loading) or the call fails: stays.
     carry();looks(2);duffel_exists=false;wait();wait();assert(removals==0&&logged("object=4"));
     carry();looks(2);duffel_attached=attach_call=false;wait();wait();assert(removals==0);
-    // Never with loot inside, of another type, with a second bag, in a vehicle, hiding a gun, or with the setting Off.
+    // Never with loot inside, of another type, with a second bag, in a vehicle, or with the setting Off.
     carry();looks(2);duffel_attached=false;looks(1);write32(records[310],0x38,1);wait();wait();assert(removals==0);
     carry(BAG_SLOT,0xE3248CD4);looks(2);duffel_attached=false;wait();assert(removals==0);
     carry();looks(2);add(311,4,BAG_ITEMS[0],HAND_BAG_SLOT);write32(records[311],0x38,0);set_bags(4,{310,311});duffel_attached=false;wait();wait();assert(removals==0);
     carry();looks(2);duffel_attached=false;in_vehicle=predicate=true;wait();wait();assert(removals==0);in_vehicle=predicate=false;
     carry();settings.empty_duffel=EmptyDuffel::Off;looks(2);duffel_attached=false;wait();assert(removals==0);
-    carry();looks(2);duffel_attached=false;std::memcpy(hidden.bag.bytes.data(),records[310].bytes.data(),16);hidden.active=true;
-    for(int i=0;i<3;++i){trunk_duffel::state.next_look={};trunk_duffel::state.loose_since-=LOOSE_TIME;trunk_duffel::tick();}assert(removals==0);hidden={};
+    // The bag that hides a gun: loose for a second shows the gun, and only then the bag is removed.
+    // With the setting Off or unknown game code, the gun is shown and nothing is removed.
+    const auto only=[](int n){while(n--){trunk_duffel::state.next_look={};trunk_duffel::tick();}}; // without the mod's own bag checks
+    for(int kind=0;kind<3;++kind){
+        carry();if(kind==1)settings.empty_duffel=EmptyDuffel::Off;
+        std::memcpy(hidden.bag.bytes.data(),records[310].bytes.data(),16);hidden.active=true;
+        only(2);if(kind==2)trunk_duffel::state.off=true;
+        only(2);assert(hidden.active);
+        duffel_attached=false;only(1);assert(hidden.active&&removals==0);
+        duffel_attached=true;only(1);duffel_attached=false;only(1);assert(hidden.active); // back on: the time starts again
+        trunk_duffel::state.loose_since-=trunk_duffel::SHOW_GUN_TIME;only(1);assert(!hidden.active&&removals==0);
+        trunk_duffel::state.loose_since-=LOOSE_TIME;only(1);assert(removals==(kind==0?1u:0u));
+    }
+    // Another bag hides the gun: this one says nothing about it.
+    carry();only(2);hidden.active=true;duffel_attached=false;only(1);trunk_duffel::state.loose_since-=LOOSE_TIME;only(1);assert(hidden.active);hidden={};
     // A refused removal: no more until a restart.
     carry();looks(2);duffel_attached=false;remove_answer=Removal::Refused;wait();wait();wait();assert(removals==1&&trunk_duffel::state.never_remove&&deletions==0);
     // The object stays, is worn again, or cannot be checked: asked once at most, no loop. Trunk removals delete nothing.

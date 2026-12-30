@@ -1,5 +1,5 @@
 # CarryAll — complete project handoff
-**Prepared 2026-12-29 | source milestone v0.5.1 | live tests passed**
+**Prepared 2026-12-30 | source milestone v0.5.3 | live tests passed, limits in the changelog**
 
 Start with the root CLAUDE.md (persistent project rules). This is the
 maintainer's handoff for Claude Code, not a request to start a redesign. The
@@ -161,6 +161,7 @@ or issue closure.
 | 0.4.0 | Visible parachute accepted as a second carrier (tool slot record, equipped byte 1), duffel first. Live tests passed except after leaving a vehicle; fix pending live test. |
 | 0.5.0 | Empty duffel in the trunk of the current car (`EmptyDuffel` = Always, Button, Off). Adding one by test key and the setting `Always` passed live (six and ten places); `Button`, `Off` and a full trunk offline only. Snapshots work without a gun. |
 | 0.5.1 | The empty duffel leaves the trunk when the player comes with a bag, a dropped empty one is removed from the inventory and the ground, 15 random designs. Passed live with `Always` in a six-bag trunk, the final build on VISE 1.2.1. An extra place in a full trunk failed live and was removed. |
+| 0.5.3 | Two long guns per bag, STOW in the weapon wheel (`src/wheel_hint.h`, `src/wheel_picture.h`), settings page in VISE Menu (`src/settings_menu.h`), PlayStation controllers (`src/playstation_pad.h`, issue 12), native game builds (issue 13), extra presses during a stow ignored. The first three passed live with a controller and with keyboard and mouse. The maintainer has no PlayStation controller. |
 
 Earlier notes occasionally say "not verified" for behavior tested later;
 check latest observations. Do not claim old untested versions are current.
@@ -181,7 +182,8 @@ confirmation in the supplied history.
 ## 5. Controls and config
 
 The owner plays predominantly with a GameSir G7 Pro (XInput).
-- Keyboard toggle F12 by default (F10 graphics and F11 achievements conflict).
+- Keyboard toggle right mouse + 2 by default since v0.5.3 (F12 before). 2 is D-pad Down in the runner's
+  Modern PC layout. F10 and F11 belong to the runner.
 - Controller toggle LT + DPadDown by default.
 - For both Keyboard and Controller: InputMode=0 two-button combination,
   1 hold, 2 double tap, 3 single button. Deliberate gesture and release
@@ -197,6 +199,7 @@ The owner plays predominantly with a GameSir G7 Pro (XInput).
   Ctrl+Shift+P emergency restore/cancel, Ctrl+Shift+J manual stow of prepared
   original item after snapshot and holster. Optional diagnostics can be None.
   Emergency restore remains enabled.
+- Since v0.5.3 the VISE Menu page changes `settings` on the gameplay tick and rewrites single INI values.
 - INI loaded once on init beside ASI; .vise-hot is mapped to parent directory.
   Legacy keybind syntax read for compatibility. Do not force user defaults.
 
@@ -393,7 +396,20 @@ cause, not confirmed by the reporter.
 6. If the stance looks wrong, read the "Dynamic drawing; height=" log lines.
 7. v0.5.0 adds an empty duffel to the trunk (`src/trunk_duffel.h`). v0.5.1
    also removes it when the player comes with a bag; tested live. Read EMPTY_DUFFEL.md before changing it.
-8. Later features are listed in ROADMAP.md and each needs separate approval. Do
+8. The weapon wheel (v0.5.3): the game never says which gun is highlighted, so CarryAll follows
+   the right stick. A prompt hash tells the normal wheel from the trunk's menu. Both come from
+   live logs, not from the game's code. Build with `-DCARRYALL_TEST_BUILD=ON` to log them.
+   Opened with Tab or without an XInput pad, it reads the game's own stick controls instead
+   (`game_wheel_place`, see API_REFERENCE.md). Confirmed live with the mouse on 2026-12-29.
+   The player assigns guns to the left and bottom slot. Attach point and inventory slot hash do
+   not tell which, so `slot_guns` learns it from the gun drawn after the wheel closes. Confirmed
+   live on 2026-12-29 with the guns in both orders. Choosing the gun that is already in the
+   hands teaches after one second, also when the wheel is open again; confirmed live the same
+   day. The log says "Wheel choice" and "Wheel slot learned".
+9. Settings menu (v0.5.3): VISE Menu may call `changed()` on its own
+   thread, so it only fills a queue. VISE Menu draws the page in the player's own theme;
+   its function table has no colors or pictures, so CarryAll's colors are not used there.
+10. Later features are listed in ROADMAP.md and each needs separate approval. Do
    not jump to hooking, memory writes or invented signatures. Keep the original
    weapon identity and reversible behavior.
 

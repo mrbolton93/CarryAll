@@ -9,6 +9,15 @@ Use VISE_PLUGIN_ENTRY / VISE_PLUGIN_SHUTDOWN. Verify ABI major/minor and prefix 
 - GUID buffer: 16 significant raw bytes, copied without changing DWORD/half-word order. Allocate 32 aligned bytes for lookup calls as in the wardrobe reference.
 - Scalar result: verify host status is VISE_OK and at least one return slot exists. Do not confuse successful call or nonzero result with verified gameplay effect.
 
+## VISE Menu page (v0.5.3, tested live)
+
+- `vise-menu.asi` exports `vise_menu_get_ext_v1()`, a size-tagged function table. Layout from
+  the SDK sample `sdk/examples/custom_menu_plugin.cpp`. CarryAll needs version 1.2 of the
+  table (up to `set_visible`); VISE 1.0.0, 1.0.1 and 1.2.1 have 1.3.
+- Limits: 64 options per list, 80 bytes per label, 240 per description, 120 per info text.
+- Look up the module again before each use: VISE Menu can load later, or be reloaded.
+- `is_menu_open` in the VISE host table (ABI 1.2, optional) covers VISE Menu and other VISE UI.
+
 ## Verified in-game
 
 | Native | Signature | Observed |
@@ -72,6 +81,19 @@ Do not infer additional semantics from unverified offsets.
 
 - WEAPON::SET_CURRENT_PED_WEAPON_BY_GUID, hash 0xC2A86DC7ED046A01: ped[2], existing GUID pointer, bool, int, bool, bool, int; eight cells, void. Use the same selection flags as the already working hash holster native (1,0,0,0,4), restore visibility first, then verify the original GUID in a hand. Failure leaves normal weapon wheel access. Reference: https://gta6.gg/natives/0xC2A86DC7ED046A01/.
 - PED::GET_VEHICLE_PED_IS_IN, hash 0xE5D157829F6B52FE: ped[2], includeEntering=true; returns two vehicle handle words. Use in addition to the v0.3.1 five-cell predicate, not as a replacement. A nonzero handle or true predicate confirms transition. Reference: https://hexm.net/gta6-nativedb/ped/get_vehicle_ped_is_in/.
+- PlayStation controllers (`src/playstation_pad.h`): found with GetRawInputDeviceList, opened
+  shared and read-only, reports read with overlapped ReadFile. Button byte / trigger byte:
+  DualSense USB report 01 = 8 / 5, Bluetooth report 31 = 9 / 6, short report 01 (10 or
+  78 bytes) = 5 / 8; DualShock 4 report 01 = 5 / 8, Bluetooth report 11 = 7 / 10. Layouts
+  from SDL and VISE Menu, simulated tests only.
+- Weapon wheel choice without an XInput pad (`game_wheel_place`): `PAD::GET_CONTROL_NORMAL`,
+  0xACD84A9C13C36472, (int control=0, Hash action) -> float, read-only.
+  [Community native signature](https://gta6.gg/natives/0xACD84A9C13C36472/). Actions are the hashes of
+  INPUT_HUD_QUICK_SELECT_RIGHT_AXIS_X (0xC3F35F77) and _Y (0xD234FBFA); up is minus.
+  Reading the game file suggests a limit of 0.6. The log of 2026-12-29 followed the mouse through
+  all eight places. PlayStation controllers: simulated tests only.
+- Attach points 9 and 10 do not match the wheel's long gun slots: the first gun put on the body
+  goes to 9, the next to 10. Both orders were logged on 2026-12-29.
 - XInputGetState retrieves controller state for slots 0–3. Dynamically loaded from the Windows system directory, no new import library or game DLL. Reference: https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate.
 
 ## v0.3.3 selection and visibility refinement

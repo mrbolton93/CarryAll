@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(CarryAll VERSION 0.5.1 LANGUAGES CXX)
+project(CarryAll VERSION 0.5.3 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "CarryAll requires a Windows x64 compiler and the separately obtained VISE SDK. For Linux mock tests see tests/run-mock.sh.")
@@ -13,15 +13,20 @@ if(NOT EXISTS "${CARRYALL_SDK_DIR}/include/vise.h")
 endif()
 
 # The plugin uses the VISE C ABI function table (minimum ABI 1.1).
-# XInput is dynamically loaded from Windows' system directory.
+# XInput is dynamically loaded from Windows' system directory. hid: PlayStation controllers.
 add_library(CarryAll MODULE src/CarryAll.cpp)
 target_include_directories(CarryAll PRIVATE "${CARRYALL_SDK_DIR}/include")
 target_compile_features(CarryAll PRIVATE cxx_std_20)
 target_compile_definitions(CarryAll PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(CarryAll PRIVATE user32)
+target_link_libraries(CarryAll PRIVATE user32 gdi32 hid)
 set_target_properties(CarryAll PROPERTIES
     PREFIX ""
     OUTPUT_NAME "CarryAll"
     SUFFIX ".asi"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
+
+option(CARRYALL_TEST_BUILD "Read-only wheel probe switched on" OFF)
+if(CARRYALL_TEST_BUILD)
+    target_compile_definitions(CarryAll PRIVATE CARRYALL_TEST_BUILD)
+endif()

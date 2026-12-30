@@ -29,7 +29,8 @@ The game's own menu does the rest: it takes the bag out, shows it and stores it.
 - Native builds of 1.0.2.1 can be larger in memory, because the launcher adds its own
   parts after the game's. Tequila's is `0x0B073000` instead of `0x0B06D000`, according to
   [gtavimap-native #52](https://github.com/sizzlins/gtavimap-native/pull/52). A larger
-  size is accepted, a smaller one is not. Not tested in the game yet (issue #13).
+  size is accepted, a smaller one is not. Tested live on
+  Tequila 0.8.3-rc2 (issue #13): added, taken out, one stow and one draw.
 - One difference is allowed: the runner replaces the start of the lock function with
   a jump (`E9`). The game's own code uses the same function.
 - An error, or three failures in a row, turns the feature off until a restart.

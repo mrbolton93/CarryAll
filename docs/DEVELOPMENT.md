@@ -36,16 +36,16 @@ folder that contains `include/vise.h`). Run one of these in the project folder:
 .\build.ps1 -Generator "Visual Studio 17 2022"
 ```
 
-The output goes to `build/Release/` and `releases/v0.5.1/`. To make the player ZIP
+The output goes to `build/Release/` and `releases/v0.5.3/`. To make the player ZIP
 with the default INI:
 
 ```powershell
 Compress-Archive -LiteralPath @(
-    '.\releases\v0.5.1\CarryAll.asi',
+    '.\releases\v0.5.3\CarryAll.asi',
     '.\CarryAll.ini',
     '.\LICENSE',
     '.\THIRD_PARTY_NOTICES.md'
-) -DestinationPath '.\releases\CarryAll-v0.5.1-windows-x64.zip' -Force
+) -DestinationPath '.\releases\CarryAll-v0.5.3-windows-x64.zip' -Force
 ```
 
 Do not publish a package before it has passed a real Windows SDK build and in-game
@@ -91,6 +91,31 @@ and VISE headers with strict C++20 warnings and runs the regression suite. It
 covers input gestures, INI parsing, stow and retrieve, both characters, one and
 two bags, any back bag type, vehicle transitions, refusals, log rotation and
 snapshots. Passing does not prove Windows SDK compatibility or live behavior.
+
+`settings_menu.cpp` can also run against VISE Menu's own row code, to notice a change in its
+function table. With a copy of the VISE source in `$VISE`:
+
+```bash
+mkdir -p /tmp/menu
+g++ -std=c++20 -I "$VISE/sdk/include" -I "$VISE/plugins/vise-menu/src" \
+    -c tests/mock/real_vise_menu.cpp -o /tmp/menu/menu.o
+g++ -std=c++20 -DREAL_VISE_MENU -I tests/mock -I src \
+    tests/mock/settings_menu.cpp /tmp/menu/menu.o -o /tmp/menu/run
+(cd /tmp/menu && ./run)
+```
+
+Live test for the settings menu, with a backup of your `CarryAll.ini`:
+
+1. Open VISE Menu > Extensions & Custom Menus > CarryAll. All rows are there and show your settings.
+2. Move through **Key** and **Button** with keyboard and controller. No gun is stowed or drawn.
+3. Pick a new key, wait a second and close the menu. The new key works and the old one doesn't.
+4. Set **Second button** to the same as **Button**. The top row explains it, and closing the menu undoes it.
+5. Restart the game. The settings are still there, and the comments in `CarryAll.ini` too.
+
+### Adding a setting
+
+1. Add it to `Settings` and `apply_value()` in `CarryAll.cpp`, and to both default INIs.
+2. Add one line to `rows()` in `settings_menu.h`. A test fails if you forget.
 
 Before a release:
 

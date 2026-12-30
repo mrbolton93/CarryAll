@@ -76,6 +76,7 @@ static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
         assert(a[2]==0x5595784f && c->arg_count==8 && a[3]==(settings.stow_animation==0?1u:0u));
         ++holster_calls;if(a[3])holstered=true; // only forced call is immediate
     }else if(n=="WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY"){
+        if(a[2]==10){assert(a[3]!=0);return VISE_OK;} // the second gun's place is only shown here, see two_guns.cpp
         assert(a[2]==9);if(a[3]&&restore_failure)return VISE_ERR_NOT_SUPPORTED;
         visible=a[3]!=0;if(visible)++restore_calls;else ++hide_calls;
     }else if(n=="ENTITY::DOES_ENTITY_EXIST"){}
@@ -189,6 +190,7 @@ int main(){
         read_settings(legacy);assert(settings.keyboard.primary.key==VK_F1+7&&settings.keyboard.primary.alt);
     }
     settings=Settings{};
+    settings.long_guns_per_bag=1;settings.wheel_stow=false; // one gun here; two_guns.cpp tests both
     assert(settings.sling_without_bag);settings.sling_without_bag=false; // tested separately below
     // Non-forced holster waits for original back point and settling period.
     start_quick();for(int i=0;i<100&&quick.phase!=QuickPhase::WaitHolster;++i)advance_quick();
@@ -218,6 +220,34 @@ int main(){
     for(int i=0;i<100&&quick.phase!=QuickPhase::Idle;++i)on_tick(nullptr,0);
     assert(hidden.active&&!visible);on_tick(nullptr,0);assert(hidden.active);
     mock_pad={};on_tick(nullptr,0);
+    // Issue 12: impatient second and third presses, during the bag search and during the
+    // holster animation, must not stop the stow. Emergency restore still does.
+    {
+        const auto press=[]{
+            mock_pad={};on_tick(nullptr,0);
+            mock_pad.Gamepad.bLeftTrigger=100;mock_pad.Gamepad.wButtons=XINPUT_GAMEPAD_DPAD_DOWN;on_tick(nullptr,0);
+        };
+        assert(restore_visibility());holstered=false;settings.stow_animation=1;
+        const auto holsters=holster_calls,draws=draw_calls;
+        press();assert(quick.phase==QuickPhase::Ascend);
+        press();assert(quick.phase!=QuickPhase::Idle&&holster_calls==holsters);
+        for(int i=0;i<100&&quick.phase!=QuickPhase::WaitHolster;++i)on_tick(nullptr,0);
+        assert(quick.phase==QuickPhase::WaitHolster&&holster_calls==holsters+1);
+        press();assert(quick.phase==QuickPhase::WaitHolster&&holster_calls==holsters+1);
+        assert(read_text(local_log_path).find("Press ignored: still stowing")!=std::string::npos);
+        holstered=true;quick.next={};on_tick(nullptr,0);
+        quick.next={};quick.stable_since=Clock::now()-std::chrono::milliseconds(300);on_tick(nullptr,0);
+        assert(quick.phase==QuickPhase::Idle&&hidden.active&&!visible&&draw_calls==draws);
+        // After the stow, the next press retrieves as before.
+        press();assert(!hidden.active&&visible);draw_check={};
+        // A stow that cannot finish still ends by itself, and then a press works again.
+        holstered=false;press();
+        for(int i=0;i<100&&quick.phase!=QuickPhase::WaitHolster;++i)on_tick(nullptr,0);
+        quick.next={};quick.deadline=Clock::now()-std::chrono::seconds(1);on_tick(nullptr,0);
+        assert(quick.phase==QuickPhase::Idle&&!hidden.active&&visible);
+        press();assert(quick.phase==QuickPhase::Ascend);quick={};
+        settings.stow_animation=0;run_quick();mock_pad={};on_tick(nullptr,0);
+    }
     // Reproduce an engine visibility reset BEFORE vehicle entry is confirmed.
     // A short child gap may reassert only the existing original override.
     auto r=restore_calls,h=hide_calls;child_changes();visible=true;last_check=Clock::now()-std::chrono::milliseconds(60);maintain_visibility();

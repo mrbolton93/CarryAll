@@ -3,11 +3,68 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
-## Unreleased
+## v0.5.3 — two long guns, weapon wheel, settings menu and PlayStation controllers
 
-- The empty duffel no longer turns itself off on native builds of game version 1.0.2.1
-  that are larger in memory, such as Tequila's (issue #13). The version and the code of
-  every function it calls are still checked. Mock-tested only.
+Two long guns (player request):
+
+- One bag hides both long guns. Hold the second one and press the button again. With empty
+  hands, the button takes them out again, last one first.
+
+Stow from the weapon wheel (player request):
+
+- STOW appears beside the game's own DROP while a long gun is highlighted.
+  Press it and close the wheel on that gun. Pressing again cancels.
+- STOW uses your CarryAll button: D-pad Down on a controller, 2 on the keyboard.
+- It stays out of the trunk's weapon menu, which has a Stow Longarms button of its own.
+- It follows the highlighted gun with a controller, and with the mouse or a PlayStation
+  controller through the game's own stick controls. Either long gun can be in either slot.
+- Until you have chosen a long gun in the wheel once, CarryAll does not know which one is in
+  which slot. So after loading or a trunk visit, there can be a wide gap between STOW and DROP,
+  or STOW on a slot whose gun is already stowed. Choosing one long gun fixes both.
+
+Both are on, also after an update, because an older `CarryAll.ini` doesn't have them yet. Turn
+them off with `LongGunsPerBag=1` and `WheelStow=0`, or in the settings menu.
+
+New keyboard default:
+
+- Hold right mouse and press 2, instead of F12. It matches LT + D-pad Down: 2 is the runner's
+  own key for D-pad Down in its Modern PC layout. In the classic and Vodka presets, 2 can also
+  pick a melee weapon; choose another key in the settings menu there.
+- Your own `CarryAll.ini` keeps its old key. To change it, choose Reset to default in the
+  settings menu, or set `InputMode=0`, `Button=RightMouse` and `SecondButton=2`.
+
+Settings menu:
+
+- All gameplay, keyboard and controller settings are now in VISE Menu, under
+  Extensions & Custom Menus > CarryAll. No text editor needed.
+- Changes work at once and are saved in `CarryAll.ini` a second later. Only the changed
+  values are replaced; comments, order and other lines stay.
+- Two equal buttons, or a key that another CarryAll shortcut uses, are not accepted. The top
+  row says why, and the old button keeps working.
+- Changed behavior: the CarryAll button does nothing while a VISE menu is open, and must
+  be released once after it closes. Emergency restore still works.
+- The INI still works alone. Only there: the `[Diagnostics]` shortcuts, F13 to F24 and new
+  key combinations.
+
+PlayStation controllers (issue 12):
+
+- DualSense, DualSense Edge and DualShock 4 work without Steam Input or other tools, over USB
+  and Bluetooth. The default is L2 + D-pad Down. The INI keeps its Xbox names: LT = L2,
+  A = Cross and so on; the list is in the file.
+- Only used while no Xbox-type controller is found, so nothing changes for those.
+
+Fixes:
+
+- Pressing the button again while the gun is being put away no longer cancels the stow.
+  Ctrl+Shift+P still stops it.
+- The empty duffel no longer turns itself off on native builds of game version 1.0.2.1 that are
+  larger in memory, such as Tequila's (issue 13). The version and the code of every function it
+  calls are still checked.
+
+Tested live: two guns, wheel stowing and the settings menu on Larp More Better with an Xbox-type
+controller and with keyboard and mouse; the native build fix on Tequila 0.8.3-rc2; a DualSense
+over USB on Vodka 0.9, by the reporter of issue 12. Not confirmed: Bluetooth, DualShock 4, STOW
+in the wheel with a PlayStation controller, and STOW on a screen wider than 16:9.
 
 ## v0.5.1 — the empty duffel makes room
 

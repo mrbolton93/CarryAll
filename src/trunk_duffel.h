@@ -57,6 +57,7 @@ constexpr TrunkSize TRUNK_SIZES[]{{0x37055C7Cu, 2}, {0x53511513u, 4}, {0xD9F8226
 constexpr auto LOOK_EVERY = std::chrono::milliseconds(500);
 constexpr auto ANSWER_TIME = std::chrono::seconds(10); // how long an accepted bag may take to appear
 constexpr auto SHORT_LIFE = std::chrono::seconds(60);  // a bag gone sooner than this counts as a failure
+constexpr auto SHOW_GUN_TIME = std::chrono::seconds(1); // how long the bag that hides a gun must lie loose
 constexpr auto LOOSE_TIME = std::chrono::seconds(3);   // how long a bag must lie loose to count as dropped
 // The duffel as an object in the world: MurmurHash3 of "prop_am_con_bag_player_duffle_01a",
 // a name from the object list of ACDevkit/Kerosene (MIT).
@@ -533,7 +534,9 @@ Carried carried_object(uint64_t lo, uint64_t hi) {
 }
 // The game forgets a bag with loot when it is dropped, but keeps an empty one in the
 // player's inventory. Then no other bag can be carried. This removes that leftover.
-void check_dropped(Clock::time_point now) {
+// The hidden guns would also stay hidden, because the inventory still lists their bag as
+// worn. So they are shown first. That part also runs when nothing may be removed.
+void check_dropped(Clock::time_point now, bool may_remove) {
     uint64_t lo{}, hi{};
     uint32_t inventory{};
     Guid branch{}, holder{}, worn{};
@@ -564,7 +567,11 @@ void check_dropped(Clock::time_point now) {
     if (object == ObjectGone) state.object_lo = state.object_hi = 0; // may be a new object now: search again
     if (object != Dropped) { state.loose = false; return; }
     if (!state.loose) { state.loose = true; state.loose_since = now; }
-    if (now - state.loose_since < LOOSE_TIME || state.never_remove) return;
+    if (hidden.active && same_guid(hidden.bag, id) && now - state.loose_since >= SHOW_GUN_TIME) {
+        if (!hidden.cancel_requested) say("you dropped the bag that hides your guns, showing them");
+        if (!restore_visibility()) return; // retried on the next look
+    }
+    if (!may_remove || now - state.loose_since < LOOSE_TIME || state.never_remove) return;
     state.loose = false;
     remove(inventory, holder, id, "you dropped the empty one, so it no longer counts as carried", now);
     if (state.removing) { state.litter_lo = state.object_lo; state.litter_hi = state.object_hi; state.delete_looks = 0; } // deleted once the item is gone
@@ -648,17 +655,19 @@ bool button() {
 }
 
 void tick() {
-    if (settings.empty_duffel == EmptyDuffel::Off) return;
     const auto now = Clock::now();
     if (now < state.next_look) return;
     state.next_look = now + LOOK_EVERY;
     if (state.waiting) return wait_for_bag(now);
     if (state.removing) return wait_for_removal(now);
     clean_ground();
-    if (!ready()) return;
+    // Off can be chosen in the menu at any moment. Work already started is finished above.
+    // If nothing may be changed in the game, only watch the bag that hides a gun.
+    const bool can_change = settings.empty_duffel != EmptyDuffel::Off && ready();
+    if (!can_change && !hidden.active) return;
     if (quick.phase != QuickPhase::Idle || scan.phase != Phase::Idle || draw_check.active) return;
-    check_dropped(now);
-    if (!state.removing && !state.off) look(false, now);
+    check_dropped(now, can_change);
+    if (can_change && !state.removing && !state.off) look(false, now);
 }
 
 } // namespace trunk_duffel

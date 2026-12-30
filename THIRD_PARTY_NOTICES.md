@@ -21,7 +21,10 @@ Facts only, no code: the duffel item types and the name of its 3D model from Ker
 trunk sizes and item names from
 [Save Garage](https://github.com/NotHGM/save-garage), and function names and research
 notes from [VISE](https://github.com/letilav0/vise). How to delete an object from the world follows
-the VISE SDK, from the same project.
+the VISE SDK, from the same project. The settings menu (`src/settings_menu.h`) follows the
+function table in its MIT-licensed SDK sample `custom_menu_plugin.cpp`.
+The layout of PlayStation controller reports comes from [SDL](https://github.com/libsdl-org/SDL)
+and VISE Menu.
 
 ## MIT License
 

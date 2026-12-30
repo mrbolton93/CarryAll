@@ -15,6 +15,8 @@ CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duff
 - **Hide a long gun** while you wear any duffel bag, or a parachute that is visible on your back.
 - **No bag? Sling it.** The same button puts the gun on your back in plain sight, and draws it again.
 - **Get a bag from your car.** An empty duffel waits in the trunk, so you don't need to find loot first.
+- **Hide both long guns.** One bag holds two.
+- **Stow from the weapon wheel.** Highlight a long gun and press STOW, right beside DROP.
 - **Draw the right gun.** With empty hands, the button picks a weapon to suit the situation.
 - **Drive with it hidden.** The gun stays hidden when you get in and out of vehicles.
 - **Play your way.** Use keyboard or controller, and change the buttons if they clash with another mod. The weapon wheel still works as usual.
@@ -23,8 +25,11 @@ CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duff
 
 | Action | Keyboard | Controller |
 |---|---|---|
-| Hide, sling or draw | F12 | LT + D-pad Down |
+| Hide, sling or draw | Right mouse + 2 | LT + D-pad Down (PlayStation: L2 + D-pad Down) |
+| STOW in the open weapon wheel | 2 | D-pad Down |
 | Emergency restore: makes a hidden gun visible again | Ctrl + Shift + P | none |
+
+Xbox controllers work, and so does any controller that Steam Input or a similar tool shows as one. DualSense (PS5) and DualShock 4 (PS4) controllers are also read directly over USB or Bluetooth. A player confirmed it with a DualSense over USB. Bluetooth and the DualShock 4 haven't been confirmed yet, so please [report](../../issues) whether they work for you.
 
 ## Install
 
@@ -49,7 +54,7 @@ bin/
     └── CarryAll.ini
 ```
 
-**Update:** replace `CarryAll.asi` and keep your own `CarryAll.ini`. New settings use their defaults.
+**Update:** replace `CarryAll.asi` and keep your own `CarryAll.ini`. New settings use their defaults, and your buttons stay as they are. If you still have F12, **Reset to default** in the settings gives you right mouse + 2.
 
 **Uninstall:** draw your hidden gun, close the game, then delete `CarryAll.asi` and `CarryAll.ini`.
 
@@ -57,7 +62,7 @@ bin/
 
 1. Put a duffel on your back, or wear a visible parachute.
 2. Hold the long gun you want to hide.
-3. Press **F12** or **LT + D-pad Down**.
+3. Hold **right mouse** and press **2**, or hold **LT** and press **D-pad Down**.
 4. Press it again to draw the gun.
 
 You can also draw it with the weapon wheel. If you drop the bag, put it in a trunk or hide the parachute, the gun becomes visible on your back again.
@@ -82,36 +87,57 @@ With empty hands and nothing hidden, the button draws the first of these you are
 | Standing | Long gun in your off hand | Long gun on your back | Pistol |
 | Crouched, or with a duffel in your off hand | Long gun in your off hand | Pistol | Long gun on your back |
 
+### Two long guns
+
+Hide the first gun, hold the second one and press the button again. With empty hands, the button takes them out again, last one first. Prefer one? Set **Long guns per bag** to 1 in the settings.
+
+### Stow from the weapon wheel
+
+1. Open the weapon wheel and highlight a long gun.
+2. Press **D-pad Down**, or **2** on the keyboard. STOW turns gray. Press again to cancel.
+3. Close the wheel on that gun. You draw it, and CarryAll puts it away.
+
+STOW uses your own CarryAll buttons, so it changes with them. It shows only while a long gun you can hide is highlighted.
+
+If 2 also switches weapons in your keyboard layout, pick another **Second key** in the settings.
+
 ## Settings
 
-Close the game and open `CarryAll.ini` in any text editor. The file lists every button and option. These are the main ones, with the default in bold:
+**In the game:** open VISE Menu (`F4` or `Insert`), then **Extensions & Custom Menus** > **CarryAll**. Pick your buttons and options from lists, with keyboard, mouse or controller. Changes work at once and are saved for you. While VISE Menu is open, the CarryAll button does nothing, so you can't draw a gun by accident.
+
+**In a text editor:** close the game and open `CarryAll.ini`. You only need this without VISE Menu, for the diagnostic shortcuts, or for key combinations such as `Ctrl+Shift+O`.
+
+These are the main settings by their name in the file, with the default in bold:
 
 | Setting | Options |
 |---|---|
 | `EmptyDuffel` | **`Always`**: one waits in your trunk. `Button`: press the button behind your car to add one. `Off`: never |
+| `LongGunsPerBag` | `1` or **`2`**: how many long guns one bag can hide |
+| `WheelStow` | **`1`**: STOW in the weapon wheel. `0`: off |
 | `ParachuteAsBackpack` | **`1`**: a visible parachute can hide a gun. `0`: duffels only |
 | `SlingWithoutBag` | **`1`**: sling the gun in plain sight without a bag. `0`: do nothing |
 | `DynamicDrawing` | **`1`**: pick a gun when your hands are empty. `0`: only draw the gun the button put away |
 | `ResumeAfterVehicle` | **`1`**: keep the gun hidden through vehicle rides. `0`: off |
 | `RetrieveMode` | **`0`**: draw the gun into your hands. `1`: only make it visible on your back |
 | `StowAnimation`, `RetrieveAnimation` | **`1`**: animated. `0`: instant |
-| `InputMode` | `0`: two buttons together (controller default). `1`: hold. `2`: double tap. `3`: single button (keyboard default) |
+| `InputMode` | **`0`**: two buttons together. `1`: hold. `2`: double tap. `3`: single button |
 
 ## Good to know
 
-- CarryAll hides one long gun at a time.
+- CarryAll hides up to two long guns. The game itself never lets you carry more.
 - The bag must be on your back. A bag in your hand or on your partner doesn't count, but you can carry a second bag in your hand.
 - Slinging without a bag works on foot only.
 - The gun is hidden from view, not moved into the bag. It takes no loot space and you get no extra weapon slot.
 - CarryAll doesn't change the police or your wanted level.
 - CarryAll is for offline, single-player use only.
-- It has been tested on Larp More Better. Other runners have not been tested.
+- It has been tested on Larp More Better. The empty duffel, stowing and drawing were also tested on native Tequila 0.8.3-rc2. Other runners have not been tested, except by players.
 
 ## Something not working?
 
 - **The gun is stuck or invisible:** press **Ctrl + Shift + P**.
 - **The button does nothing:** open `CarryAll.log` next to `CarryAll.asi`. It gives the reason.
-- **An animation doesn't finish:** set `StowAnimation` or `RetrieveAnimation` to `0`.
+- **An animation doesn't finish:** turn off **Animate hiding** or **Animate drawing** in the menu.
+- **No CarryAll page in VISE Menu:** update VISE. `CarryAll.ini` always works.
 - **Still stuck?** [Open an issue](../../issues) with your runner, your CarryAll version and the lines from the log. [What to include](docs/BAG_INVESTIGATION.md#reporting-a-refused-stow).
 
 ## More
