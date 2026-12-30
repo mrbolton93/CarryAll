@@ -3,6 +3,12 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## Unreleased
+
+- The empty duffel no longer turns itself off on native builds of game version 1.0.2.1
+  that are larger in memory, such as Tequila's (issue #13). The version and the code of
+  every function it calls are still checked. Mock-tested only.
+
 ## v0.5.1 — the empty duffel makes room
 
 - When you come to your car with a bag, CarryAll takes its empty duffel back out of

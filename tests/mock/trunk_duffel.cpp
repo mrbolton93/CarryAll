@@ -15,6 +15,7 @@ static constexpr uint64_t BASE=0x140000000ull;
 static unsigned requests=0;static uint32_t asked_item=0;static uint32_t asked_trunk=0,asked_place=0;
 static Answer answer=Answer::Accepted;static bool bag_comes=true;
 static uint32_t game_version=GAME_VERSION,next_bag=60;
+static uint64_t game_size=GAME_SIZE;
 // Where the player stands, as each car sees it. Car handles are 500 and 501.
 static std::map<uint64_t,Position> stands;static bool car_exists=true;
 
@@ -70,7 +71,7 @@ static Removal pretend_removal(uint64_t base,uint32_t inventory,const Guid& bag,
 }
 static int target_image(void*,vise_target_image_info_v1* out){
     assert(out->size==sizeof(*out));
-    out->base_address=BASE;out->image_size=GAME_SIZE;out->coff_timestamp=game_version;return VISE_OK;
+    out->base_address=BASE;out->image_size=game_size;out->coff_timestamp=game_version;return VISE_OK;
 }
 // A real car GUID starts with 80000000 00000000. The mock names records by their first
 // four bytes, so a car GUID is turned into the mock's short form (kept at byte 8) here.
@@ -108,7 +109,7 @@ static void set_bags(uint32_t trunk,std::vector<uint32_t> bags){children[trunk]=
 static constexpr Position BEHIND{0.2f,-3.0f,0.1f},BESIDE{2.5f,0.0f,0.0f},FAR{3.0f,-9.0f,0.0f};
 static void fresh(EmptyDuffel mode=EmptyDuffel::Always){ // as if the game had just started, with no bag on, behind car 500
     trunk_duffel::state={};settings=Settings{};settings.empty_duffel=mode;drop();quick={};hidden={};slung={};draw_check={};
-    requests=asked_trunk=asked_place=0;removals=removed=0;remove_answer=Removal::Accepted;ask_removal=pretend_removal;bag_goes=true;answer=Answer::Accepted;bag_comes=true;game_version=GAME_VERSION;
+    requests=asked_trunk=asked_place=0;removals=removed=0;remove_answer=Removal::Accepted;ask_removal=pretend_removal;bag_goes=true;answer=Answer::Accepted;bag_comes=true;game_version=GAME_VERSION;game_size=GAME_SIZE;
     mock_inventory=LUCIA_INVENTORY;in_vehicle=predicate=false;ask_game=pretend_game;read_memory=pretend_memory;changed_function=0;
     fill_memory();stands={{500,BEHIND},{501,FAR}};car_exists=true;holstered=true;
     set_bags(44,{45,46});set_bags(49,{});write32(records[44],0x10,TRUNK_SIZES[3].item);
@@ -179,6 +180,11 @@ int main(){
     fresh();poke<uint64_t>(0x60000,0x28+0x10,8);looks(4);assert(requests==0);
     // Another game version, changed game code, or an old VISE: off. The runner's jump in LOCK is fine.
     fresh();game_version=1;looks(4);assert(requests==0&&trunk_duffel::state.off&&logged("not game version"));
+    // Native builds: Tequila's is larger, with the same version. A smaller one, another version or changed code: off.
+    fresh();game_size=0x0B073000;looks(2);assert(requests==1&&asked_trunk==44&&logged("native build"));
+    fresh();game_size=GAME_SIZE-0x1000;looks(4);assert(requests==0&&trunk_duffel::state.off&&logged("not game version"));
+    fresh();game_size=0x0B073000;game_version=1;looks(4);assert(requests==0&&trunk_duffel::state.off);
+    fresh();game_size=0x0B073000;changed_function=FILL.address;changed_first_byte=0xE9;looks(4);assert(requests==0&&trunk_duffel::state.off&&logged("DIFFERS"));
     fresh();changed_function=FILL.address;changed_first_byte=0xE9;looks(4);assert(requests==0&&trunk_duffel::state.off&&logged("DIFFERS"));
     fresh();changed_function=LOCK.address;changed_first_byte=0xE9;looks(2);assert(requests==1);
     fresh();host.abi_minor=1;looks(4);assert(requests==0&&trunk_duffel::state.off);host.abi_minor=2;
