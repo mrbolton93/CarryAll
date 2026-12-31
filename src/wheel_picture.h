@@ -103,10 +103,30 @@ void d_pad(HDC dc, float x, float y, float size, float rim, int arm, COLORREF li
     if (arm == 3) box(dc, x, y + side, length, thick, corner, light);
 }
 
+// The shapes on a PlayStation controller's buttons, as outlines inside a disc of `size`.
+enum class Shape { None, Cross, Circle, Square, Triangle };
+void draw_shape(HDC dc, float x, float y, float size, Shape shape, COLORREF color) {
+    const HPEN pen = CreatePen(PS_SOLID, whole(size * 0.095f), color); // wide pens have round ends
+    const HGDIOBJ old_pen = SelectObject(dc, pen), old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    const float mx = x + size / 2, my = y + size / 2;
+    const auto at = [&](float dx, float dy) { return POINT{whole(mx + dx * size), whole(my + dy * size)}; };
+    const auto line = [&](std::initializer_list<POINT> points) { Polyline(dc, points.begin(), static_cast<int>(points.size())); };
+    constexpr float R = 0.21f; // from the middle to an edge, as a part of the disc
+    if (shape == Shape::Cross) { line({at(-R, -R), at(R, R)}); line({at(-R, R), at(R, -R)}); }
+    if (shape == Shape::Square) line({at(-R, -R), at(R, -R), at(R, R), at(-R, R), at(-R, -R)});
+    if (shape == Shape::Triangle) line({at(0, -0.28f), at(0.26f, 0.17f), at(-0.26f, 0.17f), at(0, -0.28f)});
+    if (shape == Shape::Circle) { const POINT a = at(-0.24f, -0.24f), b = at(0.24f, 0.24f); Ellipse(dc, a.x, a.y, b.x + 1, b.y + 1); }
+    SelectObject(dc, old_brush);
+    SelectObject(dc, old_pen);
+    DeleteObject(pen);
+}
+
 // Two rows: white, and below it gray for "pressed", like the game's DROP.
 // arm: a D-pad direction, or -1 to show `name`, in a disc if `round`, else in a box like a key.
+// shape: a PlayStation shape in a disc, instead of `name`.
 // `scale` is how many dots of the screen one unit has. False: Windows could not do it.
-bool paint(const std::string& name, bool round, int arm, float scale, Picture& out) {
+bool paint(const std::string& name, bool round, int arm, float scale, Picture& out, Shape shape = Shape::None) {
+    round = round || shape != Shape::None;
     const float s = scale * SHARP;
     const std::wstring stow = L"STOW", label(name.begin(), name.end());
     const int row = whole(HEIGHT * scale);
@@ -122,7 +142,7 @@ bool paint(const std::string& name, bool round, int arm, float scale, Picture& o
         const float word = text_width(dc, stow);
         SelectObject(dc, small_font);
         SetTextCharacterExtra(dc, 0);
-        const float letters = arm < 0 ? text_width(dc, label) : 0;
+        const float letters = arm < 0 && shape == Shape::None ? text_width(dc, label) : 0;
         const float disc = DISC * s, rim = RIM * s, icon = round || arm >= 0 ? disc : (std::max)(disc, letters + 14 * s);
         const float left = (EDGE + 1) * s, icon_x = left + word + GAP * s;
         right = icon_x + icon + rim + s;
@@ -140,6 +160,7 @@ bool paint(const std::string& name, bool round, int arm, float scale, Picture& o
             const float corner = round ? disc / 2 : 5 * s;
             box(dc, icon_x - rim, top - rim, icon + 2 * rim, disc + 2 * rim, corner + rim, DARK);
             box(dc, icon_x, top, icon, disc, corner, light);
+            if (shape != Shape::None) { draw_shape(dc, icon_x, top, disc, shape, INK); continue; }
             SelectObject(dc, small_font);
             SetTextCharacterExtra(dc, 0);
             write(dc, icon_x + (icon - letters) / 2, middle + (round ? 14.0f : 12.5f) * s / 2, label, INK);

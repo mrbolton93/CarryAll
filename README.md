@@ -6,7 +6,7 @@
 
 **Your bag should be more than a place to keep loot.**
 
-CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duffel bag on your back. Press one button and the gun disappears from view. Press it again and the same gun is back in your hands, with its ammo and attachments.
+CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duffel bag on your back. Press one button and the gun goes into the bag. Press it again and the same gun is back in your hands, with its ammo and attachments.
 
 **[Download the latest release](../../releases/latest)** · [Install](#install) · [Controls](#controls) · [Settings](#settings) · [Buy me a coffee ☕](https://buymeacoffee.com/mrbolton93)
 
@@ -15,11 +15,12 @@ CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duff
 - **Hide a long gun** while you wear any duffel bag, or a parachute that is visible on your back.
 - **No bag? Sling it.** The same button puts the gun on your back in plain sight, and draws it again.
 - **Get a bag from your car.** An empty duffel waits in the trunk, so you don't need to find loot first.
-- **Hide both long guns.** One bag holds two.
+- **Pack three long guns.** A duffel holds three, a parachute one.
+- **Really off your body.** Your hands, your walk and the weapon wheel are as if the gun isn't there, so you can pick up another one.
 - **Stow from the weapon wheel.** Highlight a long gun and press STOW, right beside DROP.
 - **Draw the right gun.** With empty hands, the button picks a weapon to suit the situation.
 - **Drive with it hidden.** The gun stays hidden when you get in and out of vehicles.
-- **Play your way.** Use keyboard or controller, and change the buttons if they clash with another mod. The weapon wheel still works as usual.
+- **Play your way.** Use keyboard, Xbox or PlayStation controller, and change the buttons if they clash with another mod.
 
 ## Controls
 
@@ -27,7 +28,7 @@ CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duff
 |---|---|---|
 | Hide, sling or draw | Right mouse + 2 | LT + D-pad Down (PlayStation: L2 + D-pad Down) |
 | STOW in the open weapon wheel | 2 | D-pad Down |
-| Emergency restore: makes a hidden gun visible again | Ctrl + Shift + P | none |
+| Emergency restore: puts your guns back on your body | Ctrl + Shift + P | none |
 
 Xbox controllers work, and so does any controller that Steam Input or a similar tool shows as one. DualSense (PS5) and DualShock 4 (PS4) controllers are also read directly over USB or Bluetooth. A player confirmed it with a DualSense over USB. Bluetooth and the DualShock 4 haven't been confirmed yet, so please [report](../../issues) whether they work for you.
 
@@ -56,7 +57,7 @@ bin/
 
 **Update:** replace `CarryAll.asi` and keep your own `CarryAll.ini`. New settings use their defaults, and your buttons stay as they are. If you still have F12, **Reset to default** in the settings gives you right mouse + 2.
 
-**Uninstall:** draw your hidden gun, close the game, then delete `CarryAll.asi` and `CarryAll.ini`.
+**Uninstall:** take your guns out of the bag, save, close the game, then delete `CarryAll.asi` and `CarryAll.ini`.
 
 ## How to play
 
@@ -65,7 +66,9 @@ bin/
 3. Hold **right mouse** and press **2**, or hold **LT** and press **D-pad Down**.
 4. Press it again to draw the gun.
 
-You can also draw it with the weapon wheel. If you drop the bag, put it in a trunk or hide the parachute, the gun becomes visible on your back again.
+A gun in your hands always goes into the bag, so draw with empty hands. If you drop the bag, put it in a trunk or hide the parachute, the gun returns to your back.
+
+**Saving and loading:** CarryAll forgets what is in the bag when you load a save, change character or close the game. Your guns are not lost: take them from the trunk of your car, with their attachments and ammo.
 
 ### Empty duffel from the trunk
 
@@ -87,9 +90,14 @@ With empty hands and nothing hidden, the button draws the first of these you are
 | Standing | Long gun in your off hand | Long gun on your back | Pistol |
 | Crouched, or with a duffel in your off hand | Long gun in your off hand | Pistol | Long gun on your back |
 
-### Two long guns
+### More than one long gun
 
-Hide the first gun, hold the second one and press the button again. With empty hands, the button takes them out again, last one first. Prefer one? Set **Long guns per bag** to 1 in the settings.
+Hide the first gun, hold the next one and press the button again. A duffel holds three, a parachute one. With empty hands, the button takes them out again, last one first.
+
+- You can never carry more than two long guns outside the bag. With two on you, nothing comes out until you put one away.
+- If you drop a duffel with three guns, two return to you. Take the third from the trunk of your car.
+- A gun you found but don't own yet is only hidden from view, so it still uses its place on your body.
+- Want fewer? Lower **Long guns per bag** in the settings.
 
 ### Stow from the weapon wheel
 
@@ -98,6 +106,8 @@ Hide the first gun, hold the second one and press the button again. With empty h
 3. Close the wheel on that gun. You draw it, and CarryAll puts it away.
 
 STOW uses your own CarryAll buttons, so it changes with them. It shows only while a long gun you can hide is highlighted.
+
+Open the wheel with the keyboard and STOW shows your key. With a controller it shows Xbox or PlayStation buttons. If it picks the wrong ones, set **STOW button style** in the settings.
 
 If 2 also switches weapons in your keyboard layout, pick another **Second key** in the settings.
 
@@ -112,7 +122,7 @@ These are the main settings by their name in the file, with the default in bold:
 | Setting | Options |
 |---|---|
 | `EmptyDuffel` | **`Always`**: one waits in your trunk. `Button`: press the button behind your car to add one. `Off`: never |
-| `LongGunsPerBag` | `1` or **`2`**: how many long guns one bag can hide |
+| `LongGunsPerBag` | `1`, `2` or **`3`**: how many long guns a duffel can hold |
 | `WheelStow` | **`1`**: STOW in the weapon wheel. `0`: off |
 | `ParachuteAsBackpack` | **`1`**: a visible parachute can hide a gun. `0`: duffels only |
 | `SlingWithoutBag` | **`1`**: sling the gun in plain sight without a bag. `0`: do nothing |
@@ -120,14 +130,15 @@ These are the main settings by their name in the file, with the default in bold:
 | `ResumeAfterVehicle` | **`1`**: keep the gun hidden through vehicle rides. `0`: off |
 | `RetrieveMode` | **`0`**: draw the gun into your hands. `1`: only make it visible on your back |
 | `StowAnimation`, `RetrieveAnimation` | **`1`**: animated. `0`: instant |
+| `ButtonStyle` | **`Auto`**: STOW shows PlayStation buttons while a DualSense or DualShock 4 is connected, else Xbox ones. `Xbox` or `PlayStation`: always those |
 | `InputMode` | **`0`**: two buttons together. `1`: hold. `2`: double tap. `3`: single button |
 
 ## Good to know
 
-- CarryAll hides up to two long guns. The game itself never lets you carry more.
 - The bag must be on your back. A bag in your hand or on your partner doesn't count, but you can carry a second bag in your hand.
 - Slinging without a bag works on foot only.
-- The gun is hidden from view, not moved into the bag. It takes no loot space and you get no extra weapon slot.
+- A gun in the bag takes no loot space.
+- The trunk's weapon menu still lists a gun that is in your bag. It is the same gun, not a copy. Take it there, and it leaves the bag.
 - CarryAll doesn't change the police or your wanted level.
 - CarryAll is for offline, single-player use only.
 - It has been tested on Larp More Better. The empty duffel, stowing and drawing were also tested on native Tequila 0.8.3-rc2. Other runners have not been tested, except by players.

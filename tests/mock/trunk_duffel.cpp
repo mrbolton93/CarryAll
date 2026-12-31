@@ -289,6 +289,11 @@ int main(){
     }
     // Another bag hides the gun: this one says nothing about it.
     carry();only(2);hidden.active=true;duffel_attached=false;only(1);trunk_duffel::state.loose_since-=LOOSE_TIME;only(1);assert(hidden.active);hidden={};
+    // The same for the bag that holds a gun: asked for once it is dropped, and never removed before the gun is out.
+    with_empty();bag_store::state.guns.resize(1);std::memcpy(bag_store::state.bag.bytes.data(),records[300].bytes.data(),16);only(2);assert(removals==0);bag_store::state={};
+    carry();bag_store::state.guns.resize(1);std::memcpy(bag_store::state.bag.bytes.data(),records[310].bytes.data(),16);
+    only(2);duffel_attached=false;only(1);assert(!bag_store::state.give_back);
+    trunk_duffel::state.loose_since-=LOOSE_TIME;only(2);assert(bag_store::state.give_back&&removals==0);bag_store::state={};only(1);assert(removals==1);
     // A refused removal: no more until a restart.
     carry();looks(2);duffel_attached=false;remove_answer=Removal::Refused;wait();wait();wait();assert(removals==1&&trunk_duffel::state.never_remove&&deletions==0);
     // The object stays, is worn again, or cannot be checked: asked once at most, no loop. Trunk removals delete nothing.

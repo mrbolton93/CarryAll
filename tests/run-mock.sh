@@ -15,9 +15,11 @@ for name in test trunk_duffel playstation_pad settings_menu; do
     (cd "$tmp/$name" && ./run)
 done
 
-# Two long guns per bag and the weapon wheel, both on by default. Built with the wheel probe.
-mkdir "$tmp/two_guns"
+# two_guns.cpp: guns in the bag and the weapon wheel. bag_limits.cpp: how many fit in each bag type.
+for name in two_guns bag_limits; do
+mkdir "$tmp/$name"
 "${CXX:-g++}" -std=c++20 -Wall -Wextra -Wpedantic -Werror \
     -I "$root/tests/mock" -I "$root/src" \
-    "$root/tests/mock/two_guns.cpp" -o "$tmp/two_guns/run"
-(cd "$tmp/two_guns" && ./run)
+    "$root/tests/mock/$name.cpp" -o "$tmp/$name/run"
+(cd "$tmp/$name" && ./run)
+done

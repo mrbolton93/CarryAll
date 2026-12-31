@@ -61,7 +61,14 @@ int main(){
     const int scans=mock_hid.scans;
     xinput_get_state=[](DWORD slot,XINPUT_STATE* out)->DWORD{*out={};return slot?1167u:ERROR_SUCCESS;};
     mock_hid.queue={usb(4,0x04,255)};assert(!pressed()&&pad_index==0&&mock_hid.scans==scans);
-    settings.controller.timing.enabled=false;pad_index=-1;assert(!pressed()&&mock_hid.scans==scans);
+    // STOW's buttons. Auto also notices a controller that Steam Input shows as an Xbox one.
+    assert(settings.button_style==ButtonStyle::Auto&&show_playstation_buttons()&&mock_hid.open==0);
+    mock_hid.vendor=0x045E;assert(!show_playstation_buttons());mock_hid.vendor=0x054C;
+    mock_hid.plugged=false;assert(!show_playstation_buttons());
+    assert(apply_value(settings,"CONTROLLER","BUTTONSTYLE","playstation")&&show_playstation_buttons());
+    mock_hid.plugged=true;assert(apply_value(settings,"CONTROLLER","BUTTONSTYLE","Xbox")&&!show_playstation_buttons());
+    assert(!apply_value(settings,"CONTROLLER","BUTTONSTYLE","Nintendo")&&settings.button_style==ButtonStyle::Xbox);
+    settings.controller.timing.enabled=false;pad_index=-1;const int scans_after=mock_hid.scans;assert(!pressed()&&mock_hid.scans==scans_after);
     std::ifstream file(local_log_path);std::stringstream text;text<<file.rdbuf();logged=text.str();
     for(const char* line:{"controller connected: DualSense, reports of 64 bytes","first report read","controller disconnected","did not open it (error 5)"})
         assert(logged.find(line)!=std::string::npos);

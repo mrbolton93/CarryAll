@@ -3,6 +3,55 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## v0.6.0 — guns really in the bag, three per duffel and PlayStation buttons
+
+Guns really in the bag:
+
+- A long gun you own now leaves your body when you stow it, instead of only being hidden. Your
+  hands, your walk and the weapon wheel are as if it isn't there, so its slot is free for another gun.
+- The same gun comes back, with its attachments and ammo.
+- A long gun you found but don't own yet is still only hidden.
+- CarryAll forgets what is in the bag when a save is loaded, the character changes or the game
+  closes. The guns stay yours and are in the trunk of your car.
+
+More guns per bag:
+
+- A duffel holds three long guns, a parachute one. `LongGunsPerBag` accepts
+  1, 2 or 3 and sets the number for a duffel; the default is 3.
+- When the bag is full, nothing moves and STOW does not show.
+- With two long guns on your body, nothing comes out, because the game lets you carry no more.
+
+PlayStation buttons on STOW (issue 17):
+
+- STOW in the weapon wheel can show PlayStation buttons: the four shapes, L1, R1, L2, R2, Create and Options.
+- New setting `ButtonStyle` in `[Controller]`, and **STOW button style** in the settings menu:
+  `Auto` (default), `Xbox` or `PlayStation`.
+- `Auto` shows PlayStation buttons while a DualSense or DualShock 4 is connected, also when Steam
+  Input shows it to the game as an Xbox controller, unless that tool hides the real one.
+- When the wheel is opened with the keyboard, STOW still shows your key.
+
+Changed:
+
+- With a long gun in your hands, the button always puts it in the bag. It takes a gun out only
+  with empty hands.
+- Your own `CarryAll.ini` keeps its `LongGunsPerBag`. If it says 2, a duffel holds two until you set 3.
+
+Known limits:
+
+- The trunk's weapon menu still lists a gun that is in the bag. It is the same gun, not a copy.
+- A dropped duffel with three guns returns two. The third is in the trunk.
+
+Technical:
+
+- The gun's inventory record is never created, deleted or edited. It stays in the character's
+  weapon locker and only leaves the attach points. See `src/bag_store.h`.
+- Every move compares the gun's model, attachments and clip before and after, and logs the result.
+
+Tested live: storing and drawing guns, the bag limits, loading a save with a gun in the bag, and the
+STOW button styles, on Larp More Better with a controller, game version 1.0.2.1.
+Not tested: this version with the keyboard, including the key on STOW; `Auto` with a real DualSense or
+DualShock 4; dropping a duffel with three guns; changing character with guns in the bag; other runners.
+
 ## v0.5.3 — two long guns, weapon wheel, settings menu and PlayStation controllers
 
 Two long guns (player request):

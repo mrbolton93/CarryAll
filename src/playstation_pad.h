@@ -97,12 +97,13 @@ bool open(const wchar_t* path, uint32_t product) {
 }
 
 // Windows keeps a list of all input devices, so this is quick even without a controller.
-void scan() {
+// True if it found one. only_look: do not open it.
+bool scan(bool only_look = false) {
     UINT count{};
-    if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0 || !count || count > 256) return;
+    if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0 || !count || count > 256) return false;
     std::vector<RAWINPUTDEVICELIST> list(count);
     const UINT found = GetRawInputDeviceList(list.data(), &count, sizeof(RAWINPUTDEVICELIST));
-    if (found == static_cast<UINT>(-1)) return;
+    if (found == static_cast<UINT>(-1)) return false;
     for (UINT i = 0; i < found; ++i) {
         if (list[i].dwType != RIM_TYPEHID) continue;
         RID_DEVICE_INFO info{};
@@ -113,13 +114,17 @@ void scan() {
         // Page 1, usage 5: the gamepad part. A controller also has audio and other parts.
         if (info.hid.dwVendorId != SONY || info.hid.usUsagePage != 1 || info.hid.usUsage != 5 ||
             !(dualsense(product) || dualshock(product))) continue;
+        if (only_look) return true;
         std::array<wchar_t, 512> path{};
         size = static_cast<UINT>(path.size() - 1);
         const UINT length = GetRawInputDeviceInfoW(list[i].hDevice, RIDI_DEVICENAME, path.data(), &size);
         if (length == static_cast<UINT>(-1) || !length) continue;
-        if (open(path.data(), product)) return;
+        if (open(path.data(), product)) return true;
     }
+    return false;
 }
+// Also true if another tool shows this controller to the game as an Xbox one.
+bool connected() { return state.device != INVALID_HANDLE_VALUE || scan(true); }
 
 // The buttons held right now. False without a controller.
 bool buttons(Clock::time_point now, uint32_t& flags) {

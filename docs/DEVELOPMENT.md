@@ -36,16 +36,16 @@ folder that contains `include/vise.h`). Run one of these in the project folder:
 .\build.ps1 -Generator "Visual Studio 17 2022"
 ```
 
-The output goes to `build/Release/` and `releases/v0.5.3/`. To make the player ZIP
+The output goes to `build/Release/` and `releases/v0.6.0/`. To make the player ZIP
 with the default INI:
 
 ```powershell
 Compress-Archive -LiteralPath @(
-    '.\releases\v0.5.3\CarryAll.asi',
+    '.\releases\v0.6.0\CarryAll.asi',
     '.\CarryAll.ini',
     '.\LICENSE',
     '.\THIRD_PARTY_NOTICES.md'
-) -DestinationPath '.\releases\CarryAll-v0.5.3-windows-x64.zip' -Force
+) -DestinationPath '.\releases\CarryAll-v0.6.0-windows-x64.zip' -Force
 ```
 
 Do not publish a package before it has passed a real Windows SDK build and in-game

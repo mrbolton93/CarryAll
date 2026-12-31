@@ -23,6 +23,8 @@ trunk sizes and item names from
 notes from [VISE](https://github.com/letilav0/vise). How to delete an object from the world follows
 the VISE SDK, from the same project. The settings menu (`src/settings_menu.h`) follows the
 function table in its MIT-licensed SDK sample `custom_menu_plugin.cpp`.
+The two game functions that take a gun off the body and put it back (`src/bag_store.h`), and their
+order, come from [Gun Locker](https://github.com/shuwarida/gun-locker) (MIT, Copyright (c) 2026 shuwarida).
 The layout of PlayStation controller reports comes from [SDL](https://github.com/libsdl-org/SDL)
 and VISE Menu.
 

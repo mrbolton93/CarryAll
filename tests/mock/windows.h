@@ -123,7 +123,7 @@ struct BITMAPINFO{BITMAPINFOHEADER bmiHeader{};};
 struct SIZE{LONG cx{},cy{};};struct POINT{LONG x{},y{};};
 struct GLYPHMETRICS{UINT gmBlackBoxX{},gmBlackBoxY{};POINT gmptGlyphOrigin{};short gmCellIncX{},gmCellIncY{};};
 struct FIXED{unsigned short fract{};short value{};};struct MAT2{FIXED eM11{},eM12{},eM21{},eM22{};};
-constexpr int DIB_RGB_COLORS=0,TRANSPARENT=1,TA_LEFT=0,TA_BASELINE=24,NULL_PEN=8,FW_BOLD=700,DEFAULT_CHARSET=1,OUT_TT_PRECIS=4,CLIP_DEFAULT_PRECIS=0,NONANTIALIASED_QUALITY=3,DEFAULT_PITCH=0,FF_SWISS=32;
+constexpr int DIB_RGB_COLORS=0,TRANSPARENT=1,TA_LEFT=0,TA_BASELINE=24,NULL_PEN=8,NULL_BRUSH=5,PS_SOLID=0,FW_BOLD=700,DEFAULT_CHARSET=1,OUT_TT_PRECIS=4,CLIP_DEFAULT_PRECIS=0,NONANTIALIASED_QUALITY=3,DEFAULT_PITCH=0,FF_SWISS=32;
 constexpr UINT GGO_METRICS=0;constexpr DWORD GDI_ERROR=0xFFFFFFFF;
 struct MockObject{int kind{};COLORREF color{};int size{};}; // kind: 1 brush, 2 font
 struct MockDc{std::vector<uint32_t> dots;int w{},h{};MockObject brush{},font{};COLORREF ink{};};
@@ -145,6 +145,10 @@ inline HGDIOBJ GetStockObject(int){static MockObject none;return &none;}
 inline int SetBkMode(HDC,int){return 1;}inline UINT SetTextAlign(HDC,UINT){return 0;}inline int SetTextCharacterExtra(HDC,int){return 0;}inline int GdiFlush(){return 1;}
 inline COLORREF SetTextColor(HDC dc,COLORREF c){dc->ink=c;return 0;}
 inline HBRUSH CreateSolidBrush(COLORREF c){++mock_gdi_objects;return new MockObject{1,c,0};}
+using HPEN=void*;inline int mock_shapes=0; // shapes are only counted
+inline HPEN CreatePen(int,int,COLORREF c){++mock_gdi_objects;return new MockObject{3,c,0};}
+inline int Polyline(HDC,const POINT*,int n){mock_shapes+=n;return 1;}
+inline int Ellipse(HDC,int,int,int,int){mock_shapes+=100;return 1;}
 inline HFONT CreateFontW(int h,int,int,int,int,DWORD,DWORD,DWORD,int,int,int,int,int,LPCWSTR){++mock_gdi_objects;return new MockObject{2,0,-h};}
 inline DWORD GetGlyphOutlineW(HDC dc,UINT,UINT,GLYPHMETRICS* g,DWORD,void*,const MAT2*){g->gmBlackBoxY=static_cast<UINT>(dc->font.size*7/10);return 0;}
 inline int GetTextExtentPoint32W(HDC dc,LPCWSTR,int n,SIZE* s){s->cx=dc->font.size*n/2;return 1;}

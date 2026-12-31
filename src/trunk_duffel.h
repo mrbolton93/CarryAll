@@ -441,7 +441,7 @@ void remove(uint32_t inventory, const Guid& parent, const Guid& bag, const std::
     Record record{};
     if (!read_item(inventory, bag, record) || !same_guid(guid_at(record, 0), bag) || !same_guid(guid_at(record, 0x14), parent) ||
         !is_duffel(u32(record.bytes.data() + 0x10)) || u32(record.bytes.data() + 0x38) != 0) return;
-    if (hidden.active && same_guid(hidden.bag, bag)) return; // never the bag that hides a gun
+    if (bag_store::in_bag(bag) || (hidden.active && same_guid(hidden.bag, bag))) return; // never the bag that hides a gun
     // Back within seconds: it was not really removed. (Loading a save takes longer.)
     if (same_guid(state.removed, bag) && now - state.asked_at < std::chrono::seconds(10)) return remove_failed("the removed one is back");
     if (!ask_removal || !code_ok(state.base)) { state.off = true; return; }
@@ -567,6 +567,11 @@ void check_dropped(Clock::time_point now, bool may_remove) {
     if (object == ObjectGone) state.object_lo = state.object_hi = 0; // may be a new object now: search again
     if (object != Dropped) { state.loose = false; return; }
     if (!state.loose) { state.loose = true; state.loose_since = now; }
+    if (bag_store::in_bag(id) && now - state.loose_since >= SHOW_GUN_TIME) {
+        if (!bag_store::state.give_back) say("you dropped the bag that holds your guns, returning them");
+        bag_store::state.give_back = true;
+        return; // the bag may only be removed once the guns are out of it
+    }
     if (hidden.active && same_guid(hidden.bag, id) && now - state.loose_since >= SHOW_GUN_TIME) {
         if (!hidden.cancel_requested) say("you dropped the bag that hides your guns, showing them");
         if (!restore_visibility()) return; // retried on the next look
@@ -664,7 +669,7 @@ void tick() {
     // Off can be chosen in the menu at any moment. Work already started is finished above.
     // If nothing may be changed in the game, only watch the bag that hides a gun.
     const bool can_change = settings.empty_duffel != EmptyDuffel::Off && ready();
-    if (!can_change && !hidden.active) return;
+    if (!can_change && !hidden.active && !bag_store::any()) return;
     if (quick.phase != QuickPhase::Idle || scan.phase != Phase::Idle || draw_check.active) return;
     check_dropped(now, can_change);
     if (can_change && !state.removing && !state.off) look(false, now);
