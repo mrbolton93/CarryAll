@@ -39,23 +39,24 @@ Xbox controllers work, and so does any controller that Steam Input or a similar 
 You need:
 
 - GTA VI for Windows, game version **1.0.2.1**. Other versions have not been tested.
-- [VISE (VI Script Extender)](https://github.com/letilav0/VISE/releases), installed and working. CarryAll was tested with VISE 1.0.0 and 1.2.1.
+- [VISE (VI Script Extender)](https://github.com/letilav0/VISE/releases), installed in your runner and working. Tequila comes without it, so install it there first: [VISE's steps](https://github.com/letilav0/VISE#install-30-seconds). CarryAll was tested with VISE 1.0.0 and 1.2.1.
 - The [Microsoft Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Many PCs already have it.
 
 Then:
 
 1. Download the `windows-x64` ZIP from the [latest release](../../releases/latest), not the "Source code" file.
 2. Close the game and extract the ZIP.
-3. Copy `CarryAll.asi` and `CarryAll.ini` into the VISE `plugins` folder. If `vise_core.dll` is in a `bin` folder, that is `bin\plugins`.
-4. Start the game.
+3. Copy `CarryAll.asi` and `CarryAll.ini` into the `plugins` folder next to `vise_core.dll`:
 
-```text
-bin/
-├── vise_core.dll
-└── plugins/
-    ├── CarryAll.asi
-    └── CarryAll.ini
-```
+   | Runner | Folder |
+   |---|---|
+   | Larp More Better | `bin\plugins` |
+   | Tequila | `plugins`, next to `tequila-launcher.exe`. Not inside the `native` folder |
+   | Another runner | `plugins`, next to `vise_core.dll` |
+
+4. Start the game and load your save. `CarryAll.log` now appears next to `CarryAll.asi`.
+
+**No `CarryAll.log`?** Then CarryAll didn't load. Check that VISE is installed in the runner you start, and that both files are in the folder above.
 
 **Update:** replace `CarryAll.asi` and keep your own `CarryAll.ini`. New settings use their defaults, and your buttons stay as they are. If you still have F12, **Reset to default** in the settings gives you right mouse + 2.
 
@@ -161,7 +162,7 @@ These are the main settings by their name in the file, with the default in bold:
 - The trunk's weapon menu still lists a gun that is in your bag. It is the same gun, not a copy. Take it there, and it leaves the bag.
 - CarryAll doesn't change the police or your wanted level.
 - CarryAll is for offline, single-player use only.
-- It has been tested on Larp More Better. The empty duffel, stowing and drawing were also tested on native Tequila 0.8.3-rc2. Other runners have not been tested, except by players.
+- It has been tested on Larp More Better. The empty duffel, stowing and drawing were also tested on native Tequila 0.8.3-rc2 and 1.1.0. Other runners have not been tested, except by players.
 
 ## Something not working?
 
