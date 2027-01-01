@@ -39,7 +39,14 @@ static int resolve(void*,vise_str_view_t v,uint64_t* out){
     if(!hashes.count(n)){auto h=hashes.size()+1;hashes[n]=h;names[h]=n;}
     *out=hashes[n];return VISE_OK;
 }
+static int game_says=0; // which language the pretend game speaks
 static int invoke_native(void*,uint64_t hash,vise_native_ctx_v1* c){
+    if(hash==GET_LABEL){ // the game's words: 0 English, 1 French, 2 German, 4 Spanish, 11 Mexican Spanish, 12 Portuguese
+        assert(c->arg_count==3&&c->args[2]==64);if(game_says<0)return VISE_ERR_NOT_SUPPORTED;
+        const bool greet=c->args[0]==label_hash("interact_greet");assert(greet||c->args[0]==label_hash("interact_open"));
+        const std::string w=game_says==0?(greet?"Greet":"Open"):game_says==1?(greet?"Saluer":"Ouvrir"):game_says==2?(greet?"Gr\u00fc\u00dfen":"\u00d6ffnen"):
+            game_says==12?(greet?"Cumprimentar":"Abrir"):(greet?"Saludar":"Abrir");
+        std::memcpy(reinterpret_cast<void*>(c->args[1]),w.c_str(),w.size()+1);c->return_count=1;c->returns[0]=w.size();return VISE_OK;}
     if(hash==0xE7A37576779202C1ULL){ // INVENTORY_GET_GUID_FROM_ITEMID(inventory, parent, item, slot, out)
         assert(c->arg_count==5);
         const uint32_t parent=u32(reinterpret_cast<const unsigned char*>(c->args[1]));

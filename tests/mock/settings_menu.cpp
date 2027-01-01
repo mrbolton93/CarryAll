@@ -125,12 +125,18 @@ int main(){
     // ---- A change works at once and is saved a second later, with all comments kept ----
     press("Sling without a bag",0);step(1);assert(!settings.sling_without_bag&&ini()==original);
     choose("Empty duffel in your trunk","With the button");assert(settings.empty_duffel==EmptyDuffel::Button);
+    assert(shown("Empty duffel design")&&!shown("Specific duffel"));
+    choose("Empty duffel design","Random (Less Pink)");assert(settings.duffel_choice==DuffelChoice::LessPink&&!shown("Specific duffel"));
+    choose("Empty duffel design","Specific");assert(settings.duffel_choice==DuffelChoice::Specific&&shown("Specific duffel")&&value("Specific duffel")==option("Specific duffel","Black"));
+    choose("Specific duffel","Light gray");assert(settings.specific_duffel==0x7B719277u);
+    choose("Empty duffel in your trunk","Off");assert(!shown("Empty duffel design")&&!shown("Specific duffel"));
+    choose("Empty duffel in your trunk","With the button");assert(shown("Empty duffel design")&&shown("Specific duffel"));
     press("Wait for animations (ms)",6500);step(1);assert(settings.holster_timeout_ms==6500);
     step(1000);
     {
         std::string expected=original;
         const auto swap=[&](const std::string& a,const std::string& b){const auto at=expected.find(a);assert(at!=std::string::npos);expected.replace(at,a.size(),b);};
-        swap("\nSlingWithoutBag=1","\nSlingWithoutBag=0");swap("\nEmptyDuffel=Always","\nEmptyDuffel=Button");swap("\nHolsterTimeoutMs=4000","\nHolsterTimeoutMs=6500");
+        swap("\nSlingWithoutBag=1","\nSlingWithoutBag=0");swap("\nEmptyDuffel=Always","\nEmptyDuffel=Button");swap("\nDuffelDesign=Random","\nDuffelDesign=Specific");swap("\nSpecificDuffel=Black","\nSpecificDuffel=LightGray");swap("\nHolsterTimeoutMs=4000","\nHolsterTimeoutMs=6500");
         assert(ini()==expected);
     }
     assert(!fs::exists("CarryAll.ini.tmp"));
@@ -227,6 +233,47 @@ int main(){
         step(1000);write_ini(keep_ini);settings=keep;sm::show_real_values();
     }
 #endif
+
+    // ---- Spanish and French ----
+    {
+        menu_open=true;step(1);choose("Language / Idioma / Langue","Español");
+        assert(settings.language==Language::Spanish&&shown("Key")&&text("Settings")==tr("Close this menu once to change its language"));
+        step(1000);assert(has(ini(),"\nLanguage=Spanish")&&shown("Key"));     // the page stays while the menu is open
+        menu_open=false;step(1);step(1);
+        assert(row_count()==rows&&value("Language / Idioma / Langue")==2&&option("Botón","Cruceta abajo")>0&&text("Ajustes")=="Los cambios se guardan automáticamente");
+        // Every text of the page is translated within VISE Menu's limits, except names that are the same.
+        const auto check=[](const char* english,size_t limit){for(auto l:{Language::Spanish,Language::French}){const char* t=tr(english,l);assert(t!=english&&*t&&std::strlen(t)<=limit);}};
+        const std::vector<std::string> same{"Ctrl","Shift","Alt","Insert","Xbox","PlayStation","English","Español","Français","Menu (Start)"};
+        for(const auto& r:sm::rows()){
+            if(std::string(r.label)!="Language / Idioma / Langue")check(r.label,80);
+            if(*r.help)check(r.help,240);
+            for(const auto& o:r.options)if(o.label.size()>3&&!std::count(same.begin(),same.end(),o.label))check(o.label.c_str(),80);
+        }
+        for(const Phrase& a:PHRASES)for(const Phrase& b:PHRASES)assert(&a==&b||std::strcmp(a.english,b.english)!=0);
+        for(const char* english:{"Changes are saved for you","Close this menu once to change its language","Everything is back to default",
+            "Reset, but not the keyboard: another CarryAll shortcut uses the default key","Could not save CarryAll.ini. Changes last until you close the game"})check(english,120);
+        for(const char* why:{"this value is not possible","choose two different keys","choose two different buttons","another CarryAll shortcut uses this key","check the buttons"}){
+            check(why,120);for(auto l:{Language::Spanish,Language::French})assert(std::strlen(tr("Not used yet: ",l))+std::strlen(tr(why,l))<=120);}
+#ifndef REAL_VISE_MENU
+        const auto keep_ini=ini();const auto keep=settings;                   // a reset keeps the language
+        menu_open=true;step(1);click("Restablecer los valores predeterminados");step(1);click("Pulsa de nuevo para restablecer todos los ajustes");step(1);
+        assert(settings.language==Language::Spanish&&text("Ajustes")=="Todos los ajustes vuelven a sus valores predeterminados");
+        step(1000);menu_open=false;step(1);write_ini(keep_ini);settings=keep;sm::show_real_values();
+#endif
+        menu_open=true;step(1);choose("Language / Idioma / Langue","Français");menu_open=false;step(1);step(1000);
+        assert(row_count()==rows&&has(ini(),"\nLanguage=French")&&option("Bouton","Croix bas")>0&&text("Réglages")=="Les changements sont enregistrés automatiquement");
+        menu_open=true;step(1);choose("Language / Idioma / Langue","English");menu_open=false;step(1);step(1000);
+        assert(row_count()==rows&&shown("Key")&&has(ini(),"\nLanguage=English"));
+        // Automatic: the page follows the game, once the menu is closed. A chosen language does not.
+        game_says=4;step(1000);step(1000);assert(shown("Key"));
+        menu_open=true;step(1);choose("Language / Idioma / Langue","Automatic");step(1000);assert(shown("Key"));
+        menu_open=false;step(1);step(1000);assert(has(ini(),"\nLanguage=Auto")&&shown("Tecla")&&value("Language / Idioma / Langue")==0);
+        game_says=1;step(1000);step(1000);assert(shown("Touche"));
+        menu_open=true;step(1);game_says=2;step(1000);step(1000);assert(shown("Touche")); // the player may be on the page
+        menu_open=false;step(1);step(1000);assert(shown("Key"));                          // German: English
+        game_says=0;step(1000);step(1000);assert(row_count()==rows&&shown("Key"));
+        Settings other;assert(other.language==Language::Auto&&!apply_value(other,"GAMEPLAY","LANGUAGE","Klingon")&&other.language==Language::Auto);
+    }
 
     // ---- VISE Menu forgets the page, is unloaded, or comes back ----
     forget();step(1000);assert(row_count()==rows&&value("Draw with empty hands")==0);

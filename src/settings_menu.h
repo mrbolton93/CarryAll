@@ -8,7 +8,8 @@
 //   3. A second later the changed lines are saved in CarryAll.ini. Comments stay as they are.
 // Without VISE Menu nothing here runs and the INI works as before.
 //
-// To add a setting: read it in apply_value() (CarryAll.cpp), then add one line to rows() below.
+// To add a setting: read it in apply_value() (CarryAll.cpp), then add one line to rows() below,
+// and its texts to languages.h. tr() translates while the page is made.
 
 namespace settings_menu {
 
@@ -93,6 +94,11 @@ std::vector<Option> controller_buttons() {
 std::vector<Option> press_types() {
     return {{"Single press", "3"}, {"Double tap", "2"}, {"Hold", "1"}, {"Two buttons together", "0"}};
 }
+std::vector<Option> duffel_designs() {
+    std::vector<Option> out;
+    for (const DuffelDesign& design : DUFFEL_DESIGNS) out.push_back({design.label, design.name});
+    return out;
+}
 // The INI accepts several spellings ("f12", "LS"). Find the one that the list uses.
 std::string keyboard_name(const Hotkey& now) {
     static const auto keys = keyboard_keys();
@@ -128,6 +134,11 @@ using S = const Settings&;
 // Every label must be different: VISE Menu also uses it as the name of the row.
 std::vector<Row> rows() {
     return {
+        list("Gameplay", "Language", "Language / Idioma / Langue", "The language of this page and of STOW in the weapon wheel. Automatic: the language of the game.",
+            {{"Automatic", "Auto"}, {"English", "English"}, {"Español", "Spanish"}, {"Français", "French"}},
+            [](S s) { return std::string(s.language == Language::Spanish ? "Spanish" : s.language == Language::French ? "French" :
+                                         s.language == Language::English ? "English" : "Auto"); }),
+
         header("HIDING A GUN"),
         toggle("Gameplay", "ParachuteAsBackpack", "Parachute counts as a bag",
             "A parachute that is visible on your back can hide a gun too.",
@@ -149,6 +160,15 @@ std::vector<Row> rows() {
             {{"Always", "Always"}, {"With the button", "Button"}, {"Off", "Off"}},
             [](S s) { return std::string(s.empty_duffel == EmptyDuffel::Always ? "Always" :
                                          s.empty_duffel == EmptyDuffel::Button ? "Button" : "Off"); }),
+        list("Gameplay", "DuffelDesign", "Empty duffel design",
+            "Which design the empty duffel gets. Less Pink: mostly plain bags. Specific: pick it in the next row.",
+            {{"Random", "Random"}, {"Random (Less Pink)", "RandomLessPink"}, {"Specific", "Specific"}},
+            [](S s) { return std::string(choice_name(s.duffel_choice)); },
+            [](S s) { return s.empty_duffel != EmptyDuffel::Off; }),
+        list("Gameplay", "SpecificDuffel", "Specific duffel",
+            "If one already waits in your trunk, walk away and come back without a bag to change it.",
+            duffel_designs(), [](S s) { return std::string(design_name(s.specific_duffel)); },
+            [](S s) { return s.empty_duffel != EmptyDuffel::Off && s.duffel_choice == DuffelChoice::Specific; }),
         toggle("Gameplay", "StowAnimation", "Animate hiding",
             "On: put the gun away with an animation. Off: instantly.",
             [](S s) { return std::to_string(s.stow_animation); }),
@@ -222,7 +242,7 @@ std::vector<Row> rows() {
             [](S s) { return std::to_string(s.vehicle_resume_timeout_ms); }),
 
         header("RESET"),
-        reset_row("Reset to default", "Puts every setting on this page back to its default. Press twice to confirm."),
+        reset_row("Reset to default", "Puts every setting on this page back to its default, except the language. Press twice to confirm."),
     };
 }
 
@@ -290,6 +310,7 @@ struct State {
     Handle page = 0, status = 0;
     bool stopped = false;                       // this VISE Menu cannot show the page
     bool was_open = false;
+    Language shown_in = Language::English;      // the language of the page as it is now
     std::string status_text;
     std::map<size_t, std::string> refused;      // row -> value that does not fit the other settings
     std::map<size_t, std::string> before;       // row -> value when the menu opened, for rows changed since
@@ -389,34 +410,35 @@ bool attach() {
     state.rows = rows();
     state.refused.clear();
     bool ok = table->register_submenu(PAGE, "CarryAll",
-        "Hide your rifle in your bag. Buttons and options, saved as you change them.", &state.page) == VISE_OK;
-    state.status_text = "Changes are saved for you";
-    ok = ok && table->register_info(PAGE, "Settings", state.status_text.c_str(), &state.status) == VISE_OK;
+        tr("Hide your rifle in your bag. Buttons and options, saved as you change them."), &state.page) == VISE_OK;
+    state.shown_in = spoken();
+    state.status_text = tr("Changes are saved for you");
+    ok = ok && table->register_info(PAGE, tr("Settings"), state.status_text.c_str(), &state.status) == VISE_OK;
     for (size_t i = 0; ok && i < state.rows.size(); ++i) {
         Row& row = state.rows[i];
         void* const user = reinterpret_cast<void*>(i);
         if (row.kind == Kind::Header) {
-            ok = table->register_header(PAGE, row.label, &row.handle) == VISE_OK;
+            ok = table->register_header(PAGE, tr(row.label), &row.handle) == VISE_OK;
             continue;
         }
         if (row.kind == Kind::Reset) {
-            ok = table->register_action(PAGE, row.label, row.help, pressed, user, &row.handle) == VISE_OK;
+            ok = table->register_action(PAGE, tr(row.label), tr(row.help), pressed, user, &row.handle) == VISE_OK;
             continue;
         }
         const std::string value = row.read(settings);
         if (row.kind == Kind::Toggle) {
-            ok = table->register_toggle(PAGE, row.label, row.help, value == "1", changed, user, &row.handle) == VISE_OK;
+            ok = table->register_toggle(PAGE, tr(row.label), tr(row.help), value == "1", changed, user, &row.handle) == VISE_OK;
         } else if (row.kind == Kind::Number) {
-            ok = table->register_int(PAGE, row.label, row.help, number_of(value), row.min, row.max, row.step,
+            ok = table->register_int(PAGE, tr(row.label), tr(row.help), number_of(value), row.min, row.max, row.step,
                 changed, user, &row.handle) == VISE_OK;
         } else {
             // A key that is only possible in the INI, such as Ctrl+Shift+O, gets its own first option.
             const bool listed = std::any_of(row.options.begin(), row.options.end(),
                 [&](const Option& option) { return option.value == value; });
-            if (!listed) row.options.insert(row.options.begin(), {value + " (from the INI)", value});
+            if (!listed) row.options.insert(row.options.begin(), {value + tr(" (from the INI)"), value});
             std::vector<const char*> labels;
-            for (const Option& option : row.options) labels.push_back(option.label.c_str());
-            ok = labels.size() <= MAX_OPTIONS && table->register_list(PAGE, row.label, row.help, labels.data(),
+            for (const Option& option : row.options) labels.push_back(tr(option.label.c_str()));
+            ok = labels.size() <= MAX_OPTIONS && table->register_list(PAGE, tr(row.label), tr(row.help), labels.data(),
                 static_cast<uint32_t>(labels.size()), option_index(row, value), changed, user, &row.handle) == VISE_OK;
         }
     }
@@ -448,15 +470,16 @@ void ask_reset(bool ask, Clock::time_point now) {
     state.reset_until = ask ? now + RESET_CONFIRM : Clock::time_point{};
     if (!attached()) return;
     for (const Row& row : state.rows)
-        if (row.kind == Kind::Reset) state.table->set_label(row.handle, ask ? "Press again to reset everything" : row.label);
+        if (row.kind == Kind::Reset) state.table->set_label(row.handle, tr(ask ? "Press again to reset everything" : row.label));
 }
 // Every setting on the page back to its default. The [Diagnostics] shortcuts are not on the
-// page and stay. If one of them uses the default key, the keyboard settings stay too.
+// page and stay, and so does the language. If one of them uses the default key, the keyboard settings stay too.
 void reset_to_default() {
     const Settings defaults;
     Settings next = settings;
     for (const Row& row : state.rows)
         if (row.read) apply_value(next, upper(row.section), upper(row.key), row.read(defaults));
+    next.language = settings.language;
     const bool keep_keyboard = shortcuts_clash(next);
     if (keep_keyboard) next.keyboard = settings.keyboard;
     start_using(next);
@@ -464,8 +487,8 @@ void reset_to_default() {
         if (state.rows[i].read) state.unsaved[i] = state.rows[i].read(settings);
     state.before.clear();
     show_real_values(); // also forgets choices that did not fit
-    set_status(keep_keyboard ? "Reset, but not the keyboard: another CarryAll shortcut uses the default key"
-                             : "Everything is back to default");
+    set_status(tr(keep_keyboard ? "Reset, but not the keyboard: another CarryAll shortcut uses the default key"
+                             : "Everything is back to default"));
     log(keep_keyboard ? "[CarryAll] Settings menu: reset to default, keyboard kept (shortcut clash)"
                       : "[CarryAll] Settings menu: reset to default");
 }
@@ -565,7 +588,9 @@ void take_changes(Clock::time_point now) {
     update_visible_rows();
     state.settle_at = now + std::chrono::seconds(1);
     if (!state.unsaved.empty()) state.save_at = state.settle_at;
-    if (!was_reset) set_status(state.refused.empty() ? "Changes are saved for you" : "Not used yet: " + std::string(why ? why : "check the buttons"));
+    if (was_reset) return;
+    if (!state.refused.empty()) set_status(std::string(tr("Not used yet: ")) + tr(why ? why : "check the buttons"));
+    else set_status(tr(spoken() == state.shown_in ? "Changes are saved for you" : "Close this menu once to change its language"));
 }
 
 void tick(bool open, Clock::time_point now) {
@@ -576,7 +601,7 @@ void tick(bool open, Clock::time_point now) {
         try { saved = save(); } catch (...) {}
         log(saved ? "[CarryAll] Settings menu: saved in CarryAll.ini"
                   : "[CarryAll] Settings menu: CarryAll.ini could not be written; changes last until the game closes");
-        if (!saved) set_status("Could not save CarryAll.ini. Changes last until you close the game");
+        if (!saved) set_status(tr("Could not save CarryAll.ini. Changes last until you close the game"));
     }
     if (state.reset_until != Clock::time_point{} && (now >= state.reset_until || (!open && state.was_open)))
         ask_reset(false, now);
@@ -588,13 +613,22 @@ void tick(bool open, Clock::time_point now) {
             for (const auto& [index, value] : state.refused)
                 if (use(index, state.before[index], why)) state.save_at = now + std::chrono::seconds(1);
             show_real_values();
-            set_status("Changes are saved for you");
+            set_status(tr("Changes are saved for you"));
         }
         state.before.clear();
+        // Another language: make the page again. Only while the menu is closed, because VISE Menu
+        // cannot change the options of a list, and the player may be on this page.
+        if (spoken() != state.shown_in && attached()) {
+            state.table->unregister_submenu(state.page);
+            state.table = nullptr;
+            state.page = state.status = 0;
+            state.next_try = now;
+        }
     }
     state.was_open = open;
     if (state.stopped || now < state.next_try) return;
     state.next_try = now + std::chrono::seconds(1);
+    read_game_language();
     // VISE Menu may load after CarryAll, or be reloaded and forget the page.
     if (attached() && state.table->set_info_text(state.status, state.status_text.c_str()) == VISE_OK) return;
     state.table = nullptr;

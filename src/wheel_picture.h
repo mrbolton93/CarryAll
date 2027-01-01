@@ -1,4 +1,4 @@
-// Paints "STOW" and its button into a picture for the game, with Windows' own font
+// Paints STOW (or its word in another language) and its button into a picture for the game, with Windows' own font
 // Bahnschrift, which looks close to the game's lettering.
 //
 // Everything is painted SHARP times too large in plain colors. KEY marks "nothing here".
@@ -11,8 +11,10 @@ constexpr COLORREF KEY = RGB(255, 0, 255), DARK = RGB(2, 2, 4), WHITE = RGB(249,
 constexpr COLORREF PRESSED = RGB(103, 103, 103), PRESSED_ARM = RGB(48, 48, 52); // the game's DROP turns this gray once pressed
 // Sizes in units of a screen 1080 high, measured on the game's own DROP (B).
 constexpr float HEIGHT = 34, DISC = 27.7f, RIM = 1.2f, CAPITALS = 18.7f, GAP = 12.4f, EDGE = 1.3f, SPACING = 0.6f;
+constexpr float BETWEEN = 20; // between the count and STOW, as between two of the game's own words
 
-struct Picture { int width{}, height{}; std::vector<uint8_t> pixels; }; // red, green, blue, alpha
+// pixels: red, green, blue, alpha. count_width: how much of the left side is the count, 0 without one.
+struct Picture { int width{}, height{}, count_width{}; std::vector<uint8_t> pixels; };
 
 // Everything Windows lends us for painting, given back at the end.
 struct Canvas {
@@ -124,38 +126,47 @@ void draw_shape(HDC dc, float x, float y, float size, Shape shape, COLORREF colo
 // Two rows: white, and below it gray for "pressed", like the game's DROP.
 // arm: a D-pad direction, or -1 to show `name`, in a disc if `round`, else in a box like a key.
 // shape: a PlayStation shape in a disc, instead of `name`.
+// count: "BAG (2/3)", painted left of the word and white in both rows. Empty: no count.
+// With an empty word there is only the count.
 // `scale` is how many dots of the screen one unit has. False: Windows could not do it.
-bool paint(const std::string& name, bool round, int arm, float scale, Picture& out, Shape shape = Shape::None) {
+bool paint(const std::string& word_shown, const std::string& name, bool round, int arm, float scale, Picture& out, Shape shape = Shape::None, const std::string& count_shown = "") {
     round = round || shape != Shape::None;
     const float s = scale * SHARP;
-    const std::wstring stow = L"STOW", label(name.begin(), name.end());
+    const std::wstring stow(word_shown.begin(), word_shown.end()), label(name.begin(), name.end()), count(count_shown.begin(), count_shown.end());
     const int row = whole(HEIGHT * scale);
-    Canvas canvas(whole(300 * scale) * SHARP, row * 2 * SHARP);
+    Canvas canvas(whole(420 * scale) * SHARP, row * 2 * SHARP);
     if (!canvas.dots) return false;
     const HDC dc = canvas.dc;
     const HFONT big = make_font(dc, CAPITALS * s), small_font = make_font(dc, (round ? 14.0f : 12.5f) * s);
     bool good = big && small_font;
-    float right = 0;
+    float right = 0, count_end = 0;
     if (good) {
         const HGDIOBJ old = SelectObject(dc, big);
         SetTextCharacterExtra(dc, whole(SPACING * s));
-        const float word = text_width(dc, stow);
+        const float word = stow.empty() ? 0 : text_width(dc, stow), counted = count.empty() ? 0 : text_width(dc, count);
         SelectObject(dc, small_font);
         SetTextCharacterExtra(dc, 0);
         const float letters = arm < 0 && shape == Shape::None ? text_width(dc, label) : 0;
         const float disc = DISC * s, rim = RIM * s, icon = round || arm >= 0 ? disc : (std::max)(disc, letters + 14 * s);
-        const float left = (EDGE + 1) * s, icon_x = left + word + GAP * s;
-        right = icon_x + icon + rim + s;
-        good = word > 0 && right <= static_cast<float>(canvas.width);
+        const float margin = (EDGE + 1) * s;
+        if (counted > 0) count_end = margin + counted + margin;
+        const float left = counted > 0 ? margin + counted + BETWEEN * s : margin, icon_x = left + word + GAP * s;
+        right = word > 0 ? icon_x + icon + rim + s : count_end;
+        good = right > 0 && right <= static_cast<float>(canvas.width);
         for (int i = 0; i < canvas.width * canvas.height; ++i) canvas.dots[i] = 0xFF00FF; // KEY
         for (int state = 0; good && state < 2; ++state) {
             const float middle = (static_cast<float>(state * row) + static_cast<float>(row) / 2) * SHARP, top = middle - disc / 2;
             SelectObject(dc, big);
             SetTextCharacterExtra(dc, whole(SPACING * s));
             const float baseline = middle + CAPITALS * s / 2, edge = EDGE * s;
-            for (const float dx : {-edge, 0.0f, edge}) for (const float dy : {-edge, 0.0f, edge}) write(dc, left + dx, baseline + dy, stow, DARK);
+            const auto outlined = [&](float x, const std::wstring& text, COLORREF color) {
+                for (const float dx : {-edge, 0.0f, edge}) for (const float dy : {-edge, 0.0f, edge}) write(dc, x + dx, baseline + dy, text, DARK);
+                write(dc, x, baseline, text, color);
+            };
             const COLORREF light = state ? PRESSED : WHITE;
-            write(dc, left, baseline, stow, light);
+            if (counted > 0) outlined(margin, count, WHITE);
+            if (word <= 0) continue;
+            outlined(left, stow, light);
             if (arm >= 0) { d_pad(dc, icon_x, top, disc, rim, arm, light, state ? PRESSED_ARM : ARM); continue; }
             const float corner = round ? disc / 2 : 5 * s;
             box(dc, icon_x - rim, top - rim, icon + 2 * rim, disc + 2 * rim, corner + rim, DARK);
@@ -175,6 +186,7 @@ bool paint(const std::string& name, bool round, int arm, float scale, Picture& o
     out.width = whole(right) / SHARP + 1;
     out.height = row * 2;
     out.width = (std::min)(out.width, canvas.width / SHARP);
+    out.count_width = (std::min)(whole(count_end) / SHARP, out.width);
     out.pixels.assign(static_cast<size_t>(out.width) * static_cast<size_t>(out.height) * 4, 0);
     for (int y = 0; y < out.height; ++y) for (int x = 0; x < out.width; ++x) {
         uint32_t red = 0, green = 0, blue = 0, count = 0;

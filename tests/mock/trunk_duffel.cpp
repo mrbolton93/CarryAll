@@ -10,6 +10,7 @@
 #pragma GCC diagnostic pop
 
 using namespace trunk_duffel;
+static constexpr uint32_t BROWN=0x970D49AEu,PINK=0x1D37D4E9u;
 
 static constexpr uint64_t BASE=0x140000000ull;
 static unsigned requests=0;static uint32_t asked_item=0;static uint32_t asked_trunk=0,asked_place=0;
@@ -18,6 +19,7 @@ static uint32_t game_version=GAME_VERSION,next_bag=60;
 static uint64_t game_size=GAME_SIZE;
 // Where the player stands, as each car sees it. Car handles are 500 and 501.
 static std::map<uint64_t,Position> stands;static bool car_exists=true;
+static float player_x=100; // where the player stands on the map
 
 static Answer pretend_game(uint64_t base,uint32_t inventory,const Guid& parent,uint32_t item,uint32_t slot){
     assert(base==BASE&&inventory==mock_inventory&&is_duffel(item));asked_item=item;
@@ -82,12 +84,13 @@ static Guid short_guid(uint64_t pointer){
 }
 static int invoke_duffel(void* ctx,uint64_t hash,vise_native_ctx_v1* c){
     if(hash==0xD3651963B68394E5ull){ // the player's position as the car sees it
-        assert(c->arg_count==4&&c->args[2]==0x55&&c->args[3]==0x66&&stands.count(c->args[0]));
+        assert(c->arg_count==4&&c->args[2]==std::bit_cast<uint32_t>(player_x)&&c->args[3]==0x66&&stands.count(c->args[0]));
         const Position p=stands[c->args[0]];
         c->return_count=2;c->returns[0]=static_cast<uint64_t>(std::bit_cast<uint32_t>(p.ahead))<<32|std::bit_cast<uint32_t>(p.right);
         c->returns[1]=0xDEAD00000000ull|std::bit_cast<uint32_t>(p.up);return VISE_OK;
     }
     const auto name=names.find(hash);
+    if(name!=names.end()&&name->second=="ENTITY::GET_ENTITY_COORDS"&&c->args[0]==100){c->return_count=2;c->returns[0]=std::bit_cast<uint32_t>(player_x);c->returns[1]=0x66;return VISE_OK;}
     if(name!=names.end()&&name->second=="ENTITY::DOES_ENTITY_EXIST"){c->return_count=1;c->returns[0]=c->args[0]==800?duffel_exists:c->args[0]==801||car_exists;return VISE_OK;}
     if(name!=names.end()&&name->second=="ENTITY::SET_ENTITY_AS_MISSION_ENTITY"){assert(c->arg_count==4&&c->args[0]==800&&c->args[2]==1&&c->args[3]==1);++mission_calls;return VISE_OK;}
     if(name!=names.end()&&name->second=="ENTITY::DELETE_ENTITY"){auto* object=reinterpret_cast<uint64_t*>(c->args[0]);assert(c->arg_count==1&&object[0]==800&&!duffel_attached&&mission_calls==deletions+1&&!records.count(310));++deletions;object[0]=object[1]=0;if(delete_works)duffel_exists=false;return VISE_OK;}
@@ -119,11 +122,11 @@ static void fresh(EmptyDuffel mode=EmptyDuffel::Always){ // as if the game had j
 int main(){
     add(1,0,INVENTORY_ROOT_HASH,INVENTORY_ROOT_SLOT);
     add(2,1,CHARACTER_BRANCH_HASH,LUCIA_BAG_BRANCH);add(3,2,0x298d4e30,0x7a78c04d);
-    add(4,2,BAG_PARENT_HASH,BAG_PARENT_SLOT);add(5,4,BAG_ITEMS[0],BAG_SLOT);
+    add(4,2,BAG_PARENT_HASH,BAG_PARENT_SLOT);add(5,4,BROWN,BAG_SLOT);
     add(9,1,CHARACTER_BRANCH_HASH,JASON_BAG_BRANCH);add(6,9,BAG_PARENT_HASH,BAG_PARENT_SLOT);
     // Two cars: 42 with a ten-bag trunk holding two bags with loot, 48 with an empty two-bag trunk.
     add(40,1,0x87C367A9,0x54952067);add(41,40,0x9D966C16,0x55A21112);add(42,41,0xCDA6A1A1,0x1142580E);
-    add(44,42,TRUNK_SIZES[3].item,TRUNK_SLOT);add(45,44,BAG_ITEMS[0],TRUNK_PLACES[0]);add(46,44,CANDIDATE_HASH,TRUNK_PLACES[1]);
+    add(44,42,TRUNK_SIZES[3].item,TRUNK_SLOT);add(45,44,BROWN,TRUNK_PLACES[0]);add(46,44,CANDIDATE_HASH,TRUNK_PLACES[1]);
     write32(records[45],0x38,1);write32(records[46],0x38,1);
     add(48,41,0xD5F56270,0x080B25D3);add(49,48,TRUNK_SIZES[0].item,TRUNK_SLOT);
     vise_host_api_v1 host{};host.size=sizeof(host);host.abi_major=1;host.abi_minor=2;
@@ -205,14 +208,14 @@ int main(){
     fresh(EmptyDuffel::Button);{const auto draws=draw_calls;toggle_stow();assert(requests==1&&draw_calls==draws&&quick.phase==QuickPhase::Idle);}
     // ---- Removing ----
     const auto with_empty=[](EmptyDuffel mode=EmptyDuffel::Always){ // an empty duffel of ours waits, the player comes with a bag
-        fresh(mode);add(300,44,BAG_ITEMS[0],TRUNK_PLACES[2]);write32(records[300],0x38,0);pickup();
+        fresh(mode);add(300,44,BROWN,TRUNK_PLACES[2]);write32(records[300],0x38,0);pickup();
     };
     // Coming with a bag, after two looks: gone, once. Bags with loot stay. Storing the bag brings a new one.
     with_empty();looks(1);assert(removals==0);looks(1);assert(removals==1&&removed==300&&children[44]==std::vector<uint32_t>({45,46}));
     looks(5);assert(removals==1&&requests==0&&logged("the empty one is removed"));
     drop();looks(3);assert(requests==1&&removals==1&&!trunk_duffel::state.off);
     // A full trunk with one empty duffel in it: its place becomes free for the player's bag.
-    with_empty();write32(records[44],0x10,TRUNK_SIZES[1].item);add(301,44,BAG_ITEMS[0],TRUNK_PLACES[3]);write32(records[301],0x38,1);
+    with_empty();write32(records[44],0x10,TRUNK_SIZES[1].item);add(301,44,BROWN,TRUNK_PLACES[3]);write32(records[301],0x38,1);
     looks(3);assert(removals==1&&removed==300);
     // A bag taken out of the trunk while standing there: the menu may be open, so nothing goes.
     with_empty();drop();looks(2);pickup();looks(5);assert(removals==0);
@@ -225,11 +228,64 @@ int main(){
     with_empty();drop();looks(5);assert(removals==0&&requests==0);
     with_empty();write32(records[300],0x10,0xE3248CD4);looks(5);assert(removals==0); // empty, but not a duffel
     with_empty(EmptyDuffel::Button);looks(2);assert(removals==1);looks(3);drop();looks(5);assert(requests==0);
-    // Every color is removed, and every color gets its turn when adding.
-    for(const uint32_t item:BAG_ITEMS){with_empty();write32(records[300],0x10,item);looks(2);assert(removals==1);}
-    std::unordered_set<uint32_t> colors;
-    for(int i=0;i<600;++i){fresh();looks(3);assert(requests==1);colors.insert(asked_item);}
-    assert(colors.size()==BAG_ITEMS.size());
+    // Every design is removed.
+    for(const DuffelDesign& d:DUFFEL_DESIGNS){with_empty();write32(records[300],0x10,d.item);looks(2);assert(removals==1);}
+    // ---- The design ----
+    // The defaults, then both settings in any case. A bad value keeps the default.
+    assert(Settings{}.duffel_choice==DuffelChoice::Random&&Settings{}.specific_duffel==SECOND_BAG_HASH);
+    const auto read=[](std::string text){settings=Settings{};std::istringstream in("[Gameplay]\n"+text+"\n");read_settings(in);};
+    for(auto [text,choice]:{std::pair{"random",DuffelChoice::Random},{"RandomLessPink",DuffelChoice::LessPink},{"SPECIFIC",DuffelChoice::Specific},{"Pink",DuffelChoice::Random},{"",DuffelChoice::Random}}){
+        read(std::string("DuffelDesign=")+text);assert(settings.duffel_choice==choice);}
+    for(auto [text,item]:{std::pair{"pink",PINK},{"Light Gray",0x7B719277u},{"SWINGERCLUB",CANDIDATE_HASH},{"Random",SECOND_BAG_HASH},{"Purple",SECOND_BAG_HASH},{"",SECOND_BAG_HASH}}){
+        read(std::string("SpecificDuffel=")+text);assert(settings.specific_duffel==item);}
+    // Every name is listed in the INI, is different, and gives exactly its own design.
+    std::unordered_set<uint32_t> types;std::unordered_set<std::string> names_seen;
+    for(const DuffelDesign& d:DUFFEL_DESIGNS){
+        types.insert(d.item);names_seen.insert(d.name);assert(std::string(DEFAULT_INI).find(std::string(" ")+d.name)!=std::string::npos);
+        fresh();std::istringstream in(std::string("[Gameplay]\nDuffelDesign=Specific\nSpecificDuffel=")+d.name+"\n");read_settings(in);
+        looks(3);assert(requests==1&&asked_item==d.item&&logged((std::string("design ")+d.name+" (Specific)").c_str()));
+    }
+    assert(types.size()==15&&names_seen.size()==15);
+    // Both random choices give each design its share. Always the same dice here.
+    for(const bool less:{false,true}){
+        std::mt19937 dice(1);std::map<uint32_t,int> times;constexpr int ROUNDS=100000;
+        for(int i=0;i<ROUNDS;++i)++times[less?less_pink_duffel(dice):random_duffel(dice)];
+        for(const DuffelDesign& d:DUFFEL_DESIGNS){
+            const double wanted=less?double(ROUNDS)*d.weight/total_weight():ROUNDS/15.0;
+            assert(std::fabs(times[d.item]-wanted)<=5*std::sqrt(wanted));
+        }
+        const int pink=times[PINK]+times[0xDFFCDA74u]+times[0xFAE51158u];
+        assert(less?pink<ROUNDS*4/100:pink>ROUNDS*19/100);
+    }
+    // The setting reaches the game: 300 bags each, with 60 pink ones expected for Random and 9 for Less Pink.
+    int pinks[2]{};
+    for(const bool less:{false,true})for(int i=0;i<300;++i){
+        fresh();settings.duffel_choice=less?DuffelChoice::LessPink:DuffelChoice::Random;looks(3);assert(requests==1&&is_duffel(asked_item));
+        assert(logged(less?"(RandomLessPink)":"(Random)"));
+        pinks[less]+=asked_item==PINK||asked_item==0xDFFCDA74u||asked_item==0xFAE51158u;
+    }
+    assert(pinks[0]>pinks[1]);
+    // Another design chosen while CarryAll's own bag waits: nothing at the car, changed once after coming back.
+    const auto come_back=[]{stands[500]=FAR;looks(1);stands[500]=BEHIND;looks(8);};
+    const auto pick=[](uint32_t item){settings.duffel_choice=DuffelChoice::Specific;settings.specific_duffel=item;};
+    fresh();pick(BROWN);looks(3);assert(requests==1&&asked_item==BROWN);
+    pick(PINK);looks(5);assert(requests==1&&removals==0);
+    come_back();assert(removals==1&&requests==2&&asked_item==PINK&&children[44].size()==3&&!trunk_duffel::state.off);
+    come_back();assert(removals==1&&requests==2);
+    settings.duffel_choice=DuffelChoice::Random;come_back();assert(removals==1&&requests==2);     // random keeps what is there
+    settings.duffel_choice=DuffelChoice::LessPink;come_back();assert(removals==1&&requests==2);
+    // Not changed: with the button, setting Off, a bag that got loot, or one that CarryAll did not add.
+    for(const auto mode:{EmptyDuffel::Button,EmptyDuffel::Off}){
+        fresh();pick(BROWN);looks(3);pick(PINK);settings.empty_duffel=mode;come_back();assert(removals==0&&requests==1);}
+    fresh();pick(BROWN);looks(3);write32(records[next_bag-1],0x38,1);pick(PINK);come_back();assert(removals==0&&requests==2);
+    with_empty();drop();pick(PINK);come_back();assert(removals==0&&requests==0);
+    // A bag picked up right after arriving, then stored: the trunk menu may be open, so nothing goes.
+    fresh();pick(BROWN);looks(3);pick(PINK);
+    stands[500]=FAR;looks(1);stands[500]=BEHIND;looks(1);pickup();looks(1);drop();looks(5);assert(removals==0);
+    // A refused removal: no loop.
+    fresh();pick(BROWN);looks(3);pick(PINK);remove_answer=Removal::Refused;
+    for(int i=0;i<3;++i)come_back();
+    assert(removals==1&&requests==1&&trunk_duffel::state.never_remove);
     // Never the bag that hides a gun, and never while the car, trunk or character is unclear.
     with_empty();std::memcpy(hidden.bag.bytes.data(),records[300].bytes.data(),16);hidden.active=true;
     trunk_duffel::state.next_look={};trunk_duffel::tick();trunk_duffel::state.next_look={};trunk_duffel::tick();assert(removals==0);hidden={};
@@ -237,7 +293,7 @@ int main(){
     with_empty();game_version=1;looks(5);assert(removals==0);
     // The same bag back at once: stop. Back after a while (an older save was loaded): removed again.
     for(const int seconds:{0,11}){
-        with_empty();looks(3);assert(removals==1);add(300,44,BAG_ITEMS[0],TRUNK_PLACES[2]);write32(records[300],0x38,0);
+        with_empty();looks(3);assert(removals==1);add(300,44,BROWN,TRUNK_PLACES[2]);write32(records[300],0x38,0);
         trunk_duffel::state.asked_at-=std::chrono::seconds(seconds);looks(5);assert(removals==(seconds?2u:1u)&&trunk_duffel::state.never_remove==(seconds==0));
     }
     // One failure of any kind: no more removals until a restart, but adding still works.
@@ -249,7 +305,7 @@ int main(){
     // ---- A dropped empty duffel ----
     // The player walks around with one empty duffel (record 310, object 800), away from any car.
     const auto wait=[]{looks(1);trunk_duffel::state.loose_since-=LOOSE_TIME;looks(1);};
-    const auto carry=[](uint32_t slot=BAG_SLOT,uint32_t item=BAG_ITEMS[0]){
+    const auto carry=[](uint32_t slot=BAG_SLOT,uint32_t item=BROWN){
         fresh();stands={{500,FAR},{501,FAR}};add(310,4,item,slot);write32(records[310],0x38,0);set_bags(4,{310});closest_duffel=800;
     };
     // Worn, then loose for three seconds: removed once, and another can be added at the car.
@@ -259,19 +315,35 @@ int main(){
         wait();assert(removals==1&&removed==310&&children[4].empty());assert(deletions==0);wait();assert(removals==1&&logged("the empty one is removed"));looks(3);assert(deletions==1&&logged("is gone from the ground"));
         stands[500]=BEHIND;looks(3);assert(requests==1&&removals==1&&!trunk_duffel::state.never_remove);
     }
-    for(const uint32_t item:BAG_ITEMS){carry(BAG_SLOT,item);looks(2);duffel_attached=false;wait();assert(removals==1);}
+    for(const DuffelDesign& d:DUFFEL_DESIGNS){carry(BAG_SLOT,d.item);looks(2);duffel_attached=false;wait();assert(removals==1);}
     // Loose for a moment only, such as a change from hand to back: stays.
     carry();looks(2);duffel_attached=false;looks(1);duffel_attached=true;looks(1);trunk_duffel::state.loose_since-=LOOSE_TIME;duffel_attached=false;looks(1);assert(removals==0);
-    // Never seen on the player: another duffel on the ground, or no object at all, proves nothing.
-    carry();closest_duffel=801;wait();wait();assert(removals==0&&logged("object=1"));
-    carry();closest_duffel=0;wait();wait();assert(removals==0&&logged("object=0"));
-    // Seen on the player, then the object is gone (cutscene, loading) or the call fails: stays.
-    carry();looks(2);duffel_exists=false;wait();wait();assert(removals==0&&logged("object=4"));
+    // Never seen on the player, but another duffel lies close: that may be the bag, so it stays.
+    const auto missing=[](float walked){trunk_duffel::state.missing_since-=MISSING_TIME;player_x+=walked;looks(1);};
+    carry();closest_duffel=801;wait();wait();missing(4);missing(4);assert(removals==0&&logged("object=1"));
+    // The game threw the object away after its contents were viewed, but still lists the item as
+    // worn (live, 2026-12-31). The leftover is removed, so the trunk gets a new one.
+    carry();looks(2);duffel_exists=false;closest_duffel=0;looks(3);assert(removals==0&&logged("object=4")&&logged("object=0"));
+    missing(0);missing(2);assert(removals==0); // not walked away: the bag's own screen may be open
+    missing(2);assert(removals==1&&removed==310&&logged("disappeared"));
+    looks(2);assert(deletions==0);stands[500]=BEHIND;looks(3);assert(requests==1&&removals==1);
+    // Walked away too soon, and back again in time: stays.
+    carry();looks(2);duffel_exists=false;closest_duffel=0;looks(2);player_x+=4;looks(2);assert(removals==0);
+    duffel_exists=true;closest_duffel=800;looks(2);duffel_exists=false;closest_duffel=0;looks(2);player_x+=4;looks(1);assert(removals==0);
+    // A save made with such a leftover: the same.
+    carry();closest_duffel=0;looks(2);assert(removals==0&&logged("object=0"));missing(4);assert(removals==1);
+    // A jump over the map (loading, a mission) starts again. So does a vehicle. No car in the game's list: still loading.
+    carry();looks(2);duffel_exists=false;closest_duffel=0;looks(2);missing(50);assert(removals==0);looks(1);assert(removals==0);missing(4);assert(removals==1);
+    carry();looks(2);duffel_exists=false;closest_duffel=0;looks(2);in_vehicle=predicate=true;missing(4);in_vehicle=predicate=false;looks(1);assert(removals==0);
+    carry();looks(2);duffel_exists=false;closest_duffel=0;poke<uint64_t>(0x60000,8,0);looks(2);missing(4);missing(4);assert(removals==0);
+    // With loot inside, or with the setting Off: never removed.
+    carry();write32(records[310],0x38,1);closest_duffel=0;looks(2);missing(4);missing(4);assert(removals==0);
+    carry();settings.empty_duffel=EmptyDuffel::Off;closest_duffel=0;looks(2);missing(4);assert(removals==0);
     carry();looks(2);duffel_attached=attach_call=false;wait();wait();assert(removals==0);
     // Never with loot inside, of another type, with a second bag, in a vehicle, or with the setting Off.
     carry();looks(2);duffel_attached=false;looks(1);write32(records[310],0x38,1);wait();wait();assert(removals==0);
     carry(BAG_SLOT,0xE3248CD4);looks(2);duffel_attached=false;wait();assert(removals==0);
-    carry();looks(2);add(311,4,BAG_ITEMS[0],HAND_BAG_SLOT);write32(records[311],0x38,0);set_bags(4,{310,311});duffel_attached=false;wait();wait();assert(removals==0);
+    carry();looks(2);add(311,4,BROWN,HAND_BAG_SLOT);write32(records[311],0x38,0);set_bags(4,{310,311});duffel_attached=false;wait();wait();assert(removals==0);
     carry();looks(2);duffel_attached=false;in_vehicle=predicate=true;wait();wait();assert(removals==0);in_vehicle=predicate=false;
     carry();settings.empty_duffel=EmptyDuffel::Off;looks(2);duffel_attached=false;wait();assert(removals==0);
     // The bag that hides a gun: loose for a second shows the gun, and only then the bag is removed.
@@ -294,6 +366,14 @@ int main(){
     carry();bag_store::state.guns.resize(1);std::memcpy(bag_store::state.bag.bytes.data(),records[310].bytes.data(),16);
     only(2);duffel_attached=false;only(1);assert(!bag_store::state.give_back);
     trunk_duffel::state.loose_since-=LOOSE_TIME;only(2);assert(bag_store::state.give_back&&removals==0);bag_store::state={};only(1);assert(removals==1);
+    // The same when its object disappeared: the guns first, then the bag.
+    carry();bag_store::state.guns.resize(1);std::memcpy(bag_store::state.bag.bytes.data(),records[310].bytes.data(),16);
+    only(2);duffel_exists=false;closest_duffel=0;only(2);assert(!bag_store::state.give_back);
+    trunk_duffel::state.missing_since-=MISSING_TIME;player_x+=4;only(2);assert(bag_store::state.give_back&&removals==0);bag_store::state={};only(1);assert(removals==1);
+    // With the setting Off the guns still come back, and nothing is removed.
+    carry();settings.empty_duffel=EmptyDuffel::Off;bag_store::state.guns.resize(1);std::memcpy(bag_store::state.bag.bytes.data(),records[310].bytes.data(),16);
+    only(2);duffel_exists=false;closest_duffel=0;only(2);trunk_duffel::state.missing_since-=MISSING_TIME;player_x+=4;only(1);
+    assert(bag_store::state.give_back);bag_store::state={};only(2);assert(removals==0);
     // A refused removal: no more until a restart.
     carry();looks(2);duffel_attached=false;remove_answer=Removal::Refused;wait();wait();wait();assert(removals==1&&trunk_duffel::state.never_remove&&deletions==0);
     // The object stays, is worn again, or cannot be checked: asked once at most, no loop. Trunk removals delete nothing.

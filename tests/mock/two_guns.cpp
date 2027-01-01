@@ -43,7 +43,14 @@ static int resolve(void*,vise_str_view_t v,uint64_t* out){
 }
 // A gun that is really taken off the body, and comes back.
 static int moves_out=0,moves_in=0;static bool move_fails=false,comes_back=true,gun_is_lost=false,player_gone=false;
+static int game_says=-1; // -1: the game does not tell
 static int call_native(void*,uint64_t hash,vise_native_ctx_v1* c){
+    if(hash==GET_LABEL){ // the game's words: 0 English, 1 French, 2 German, 4 Spanish, 11 Mexican Spanish, 12 Portuguese
+        assert(c->arg_count==3&&c->args[2]==64);if(game_says<0)return VISE_ERR_NOT_SUPPORTED;
+        const bool greet=c->args[0]==label_hash("interact_greet");assert(greet||c->args[0]==label_hash("interact_open"));
+        const std::string w=game_says==0?(greet?"Greet":"Open"):game_says==1?(greet?"Saluer":"Ouvrir"):game_says==2?(greet?"Gr\u00fc\u00dfen":"\u00d6ffnen"):
+            game_says==12?(greet?"Cumprimentar":"Abrir"):(greet?"Saludar":"Abrir");
+        std::memcpy(reinterpret_cast<void*>(c->args[1]),w.c_str(),w.size()+1);c->return_count=1;c->returns[0]=w.size();return VISE_OK;}
     if(hash==bag_store::OFF_THE_BODY||hash==bag_store::BACK_TO_BODY){
         assert(c->arg_count==2&&c->args[0]==inventory_now&&!in_vehicle);if(move_fails)return VISE_ERR_NOT_SUPPORTED;
         const auto gun=u32(reinterpret_cast<const unsigned char*>(c->args[1]));c->return_count=1;c->returns[0]=1638400;
@@ -124,11 +131,12 @@ static std::string on_screen(){
     // Left of DROP, which starts at x 1788, and at the height of its button.
     d.draw_rect=[](void*,float x,float y,float w,float h,float,float,float,float,float){
         const float u=(std::min)(view_w/1920,view_h/1080), px=(x-(view_w-1920*u)/2)/u, py=(y-(view_h-1080*u)/2)/u;
-        assert(px>1300&&px+w/u<1772-(wheel_hint::customize?168:0)&&py>1020&&py+h/u<1054);};
+        assert(px>1200&&px+w/u<1772-(wheel_hint::customize?168:0)&&py>1020&&py+h/u<1054);};
     d.draw_text_px=[](void*,float x,float,vise_str_view_t t,float,int32_t,float red,float,float,float,int32_t){
         const float u=(std::min)(view_w/1920,view_h/1080), px=(x-(view_w-1920*u)/2)/u;
-        assert(px>1300&&px<1770);const std::string word(t.data,t.size);
-        if(word!="STOW")drawn=word;else if(red>0)drawn=drawn.substr(0,drawn.find(' '))+" STOW"+(red<0.5f?"*":"");
+        assert(px>1200&&px<1770);const std::string word(t.data,t.size);
+        if(word.find('(')!=std::string::npos){if(red>0){assert(red>0.9f);drawn=word+(drawn.empty()?"":" "+drawn);}} // the number, always white
+        else if(word!="STOW"&&word!="GUARDAR"&&word!="RANGER")drawn=word;else if(red>0)drawn=drawn.substr(0,drawn.find(' '))+" "+word+(red<0.5f?"*":"");
     };
     drawn.clear();assert(hud);hud(nullptr,&d);return drawn;
 }
@@ -149,14 +157,14 @@ static int get_table(void* out,uint32_t size){
     assert(size==sizeof(vise_gameui_api_v1));if(get_result!=1)return get_result;
     vise_gameui_api_v1 t{};t.size=table_size;t.picture_rgba=upload;t.prompt_stack_snapshot=prompts;std::memcpy(out,&t,size);return 1;
 }
-static int sprites=0;static float sprite_v=-1;static bool sprite_fails=false;
+static int sprites=0;static float sprite_v=-1,sprite_w=0;static bool sprite_fails=false;
 static float number(uint64_t bits);
 static int draw_sprite(vise_native_ctx_v1* c){
     assert(c->arg_count==15&&c->args[0]==77&&c->args[1]==wheel_hint::name_hash("carryall_stow"));
     if(sprite_fails)return VISE_ERR_NOT_SUPPORTED;
     const auto* a=c->args;const float x=number(a[2])*2560,y=number(a[3])*1440,w=number(a[4])*2560,h=number(a[5])*1440;
     // One dot of the picture on one dot of the screen, left of DROP and level with it.
-    assert(std::abs(w-static_cast<float>(picture_w))<0.01f&&std::abs(h-static_cast<float>(picture_h)/2)<0.01f);
+    sprite_w=w;assert(std::abs(w-static_cast<float>(wheel_hint::text==wheel_hint::Count?wheel_hint::picture.count_width:wheel_hint::picture.width))<0.01f&&std::abs(number(a[13])*static_cast<float>(picture_w)-w)<0.01f&&std::abs(h-static_cast<float>(picture_h)/2)<0.01f);
     const float left=x-w/2,top=y-h/2;
     assert(std::abs(left-std::round(left))<0.01f&&std::abs(top-std::round(top))<0.01f&&left+w<=2560-(wheel_hint::customize?300:132)*4.0f/3&&left+w>=2560-(wheel_hint::customize?325:157)*4.0f/3&&std::abs(y-1037.1f*4/3)<=1);
     sprite_v=number(a[12]);assert(number(a[14])-sprite_v==0.5f);++sprites;return VISE_OK;
@@ -173,6 +181,7 @@ static void later(int ms){
     for(auto& t:wheel_input.since)back(t);
 }
 static void run(int ticks=20){
+    trunk_duffel::state.next_look=Clock::now()+std::chrono::hours(1); // has its own test, and uses the real clock
     for(int i=0;i<ticks;++i){later(100);on_tick(nullptr,0);if(holstering&&quick.phase!=QuickPhase::Ascend){holstering=false;put_away();}}
 }
 static void press(){
@@ -329,6 +338,22 @@ int main(){
     reset({{0,RIFLE},{9,SHOTGUN}});open_wheel(0,LB);
     assert(wheel_input.open&&!wheel.armed&&on_screen()=="A STOW");
     pad=LB|X;run(8);assert(!wheel.armed);                               // the healing item's button
+    // In Spanish it says GUARDAR, a little further left, and works the same.
+    pad=0;run(5);settings.language=Language::Spanish;reset({{0,RIFLE},{9,SHOTGUN}});open_wheel(0,LB);
+    assert(on_screen()=="A GUARDAR"&&wheel_hint::icon_right()>wheel_hint::BESIDE_DROP);pad=LB|A;run(1);assert(wheel.armed&&on_screen()=="A GUARDAR*");
+    pad=0;run(5);settings.language=Language::French;reset({{0,RIFLE},{9,SHOTGUN}});open_wheel(0,LB);assert(on_screen()=="A RANGER"&&wheel_hint::icon_right()>wheel_hint::BESIDE_DROP);
+    pad=0;run(5);settings.language=Language::English;reset({{0,RIFLE},{9,SHOTGUN}});open_wheel(0,LB);assert(on_screen()=="A STOW");
+    // The place follows the game's language, whatever CarryAll's is. An unknown one gets the most room.
+    for(const auto& [number,place]:std::map<int,float>{{0,152.f},{4,172.f},{11,172.f},{1,173.f},{2,173.f},{12,173.f},{-1,152.f}}){
+        pad=0;run(5);game_language=GameLanguage::Unknown;game_says=number;open_wheel(0,LB);assert(on_screen()=="A STOW"&&wheel_hint::icon_right()==place);
+    }
+    // Auto: the word follows the game too, and is English if CarryAll does not have that language.
+    settings.language=Language::Auto;
+    for(const auto& [number,word]:std::map<int,std::string>{{0,"A STOW"},{1,"A RANGER"},{2,"A STOW"},{12,"A STOW"},{4,"A GUARDAR"},{11,"A GUARDAR"}}){
+        pad=0;run(5);game_says=number;open_wheel(0,LB);assert(on_screen()==word);
+    }
+    pad=0;run(5);settings.language=Language::Spanish;game_says=0;open_wheel(0,LB);assert(on_screen()=="A GUARDAR"&&wheel_hint::icon_right()==152.f);
+    pad=0;run(5);settings.language=Language::English;game_says=-1;game_language=GameLanguage::Unknown;reset({{0,RIFLE},{9,SHOTGUN}});open_wheel(0,LB);
     pad=LB|A;run(1);assert(wheel.armed&&on_screen()=="A STOW*");
     run(20);assert(wheel.armed&&place[0]==RIFLE);                       // still held: counts once
     pad=0;run(2);assert(!wheel_input.open&&on_screen().empty());draw(SHOTGUN);run();
@@ -336,7 +361,7 @@ int main(){
     // Both guns, one after the other. A second press cancels.
     reset({{0,RIFLE},{9,SHOTGUN}});open_wheel(0,LB);pad=LB|A;run(1);pad=0;run();assert(hides(RIFLE));
     open_wheel(0,LB);point(-1,0);pad=LB|A;run(1);pad=0;draw(SHOTGUN);run();assert(hides(RIFLE)&&hides(SHOTGUN));
-    open_wheel(0,LB);assert(on_screen().empty()); // nothing left to stow
+    open_wheel(0,LB);assert(on_screen()=="BAG (2/2)"); // nothing left to stow
     reset({{0,RIFLE}});open_wheel(0,LB);pad=LB|A;run(1);pad=LB;run(3);pad=LB|A;run(1);assert(!wheel.armed&&on_screen()=="A STOW");pad=0;run();assert(place[0]==RIFLE);
     // Another button opens the wheel, and one held since earlier is not the opener.
     reset({{0,RIFLE}});open_wheel(Y,RB);assert(wheel_input.opener==RB);pad=RB;run(3);assert(wheel_input.open);pad=0;run(1);assert(!wheel_input.open);
@@ -381,13 +406,13 @@ int main(){
             mouse(0,1);assert(on_screen()=="F12 STOW"&&wheel_hint::customize!=shotgun_left);mouse(-1,0);close_tab();
             // The left one is stowed: STOW only at the bottom, as in the live test of 2026-12-29.
             run(80);assert(place[0]==left);press();run();assert(hides(left));
-            tab_wheel();mouse(-1,0);assert(on_screen().empty());mouse(0,1);assert(on_screen()=="F12 STOW"&&wheel_hint::customize!=shotgun_left);
+            tab_wheel();mouse(-1,0);assert(on_screen()=="BAG (1/2)");mouse(0,1);assert(on_screen()=="BAG (1/2) F12 STOW"&&wheel_hint::customize!=shotgun_left);
             press();close_tab();draw(bottom);run();assert(hides(left)&&hides(bottom));
         }
         // Learned from a wheel stow of the gun that was already in the hands.
         reset({{0,RIFLE},{9,SHOTGUN}});logged.clear();tab_wheel();mouse(0,1);press();close_tab();run();
         assert(said("Wheel slot learned: bottom")&&hides(RIFLE));
-        tab_wheel();mouse(0,1);assert(on_screen().empty());mouse(-1,0);assert(on_screen()=="F12 STOW"&&wheel_hint::customize);close_tab();
+        tab_wheel();mouse(0,1);assert(on_screen()=="BAG (1/2)");mouse(-1,0);assert(on_screen()=="BAG (1/2) F12 STOW"&&wheel_hint::customize);close_tab();
         // The gun already in the hands is chosen and the wheel opened again at once (live, 2026-12-29).
         // It is learned while the wheel is open, and the text moves without a new choice.
         reset({{0,RIFLE},{9,SHOTGUN}});tab_wheel();mouse(-1,0);close_tab();assert(slot_guns.empty());
@@ -440,7 +465,7 @@ int main(){
         for(const auto& [mask,text]:names){
             settings.controller.timing.mode=3;settings.controller.primary=mask;pad=0;run(2);reset({{0,RIFLE}});run(2);open_wheel(0,LB);assert(on_screen()==text);
             wheel_picture::Picture made;const auto& b=wheel_hint::button_name();const int objects=mock_gdi_objects,shapes=mock_shapes;
-            assert(wheel_picture::paint(b.letters,b.round,b.arm,1.0f,made,b.shape)&&mock_gdi_objects==objects&&(mock_shapes>shapes)==(b.shape!=wheel_hint::Shape::None));
+            assert(wheel_picture::paint(wheel_hint::word(),b.letters,b.round,b.arm,1.0f,made,b.shape)&&mock_gdi_objects==objects&&(mock_shapes>shapes)==(b.shape!=wheel_hint::Shape::None));
         }
         pad=0;run(2);reset({{0,RIFLE}});tab_wheel();assert(on_screen()=="F12 STOW");mock_keys[VK_TAB]=false;run(2);
         settings.controller=old;settings.button_style=ButtonStyle::Xbox;pad=0;run(1);reset({{0,RIFLE}});open_wheel(0,LB);assert(on_screen()=="A STOW");
@@ -464,10 +489,16 @@ int main(){
     open_wheel(0,LB);point(-1,0);assert(on_screen()=="A STOW"&&wheel_hint::customize);point(0,-1);assert(on_screen()=="A STOW"&&!wheel_hint::customize);
     pad=0;run(2);write32(records[SHOTGUN],0x38,0);
     reset({{0,RIFLE},{9,SHOTGUN}});press();run();assert(hides(RIFLE)&&point_of(RIFLE)==10);left_is(SHOTGUN);open_wheel(0,LB);
-    point(0,-1);assert(on_screen().empty());point(-1,0);assert(on_screen()=="A STOW");pad=0;run(2);
+    point(0,-1);assert(on_screen()=="BAG (1/2)");point(-1,0);assert(on_screen()=="BAG (1/2) A STOW");pad=0;run(2);
     reset({{0,PISTOL},{9,RIFLE}});left_is(RIFLE);open_wheel(0,LB);point(0,-1);assert(on_screen().empty());pad=0;run(2); // nothing at the bottom
     reset({{9,RIFLE}});open_wheel(0,LB);point(-1,0);pad=LB|A;run(1);pad=0;run(2);assert(wheel.armed&&wheel.closed);
     open_wheel(0,LB);assert(!wheel.armed&&said("the wheel was opened again"));pad=0;run(2);
+    // RB opens the items page: nothing there, its bag has the place of a long gun, and a press does nothing.
+    // The next RB goes back, and a new wheel always starts with the weapons.
+    reset({{0,PISTOL},{9,RIFLE}});open_wheel(0,LB);pad=LB|RB;run(1);pad=LB;run(1);point(0,-1);
+    assert(on_screen().empty());pad=LB|A;run(1);pad=LB;run(1);assert(!wheel.armed);
+    pad=0;run(2);assert(slot_choice.place<0);open_wheel(0,LB);point(-1,0);assert(on_screen()=="A STOW");
+    pad=LB|RB;run(3);assert(on_screen().empty()&&said("the items are open"));pad=LB;run(1);pad=LB|RB;run(1);pad=LB;run(1);assert(on_screen()=="A STOW");pad=0;run(2);
     // Default button, alone and as part of LT + D-pad Down: one press counts once.
     buttons(0,PadLT,DOWN);
     reset({{0,RIFLE}});run(3);open_wheel(0,LB);assert(on_screen()=="DOWN STOW");pad=LB|DOWN;run(1);assert(wheel.armed);pad=0;run();assert(hides(RIFLE));
@@ -490,6 +521,14 @@ int main(){
     assert(has(0,249,249,249)&&!has(1,249,249,249)&&has(1,103,103,103)&&dots[3]==0);
     pad=LB|A;run(2);assert(wheel.armed&&sprite_v==0.5f);pad=0;run();assert(hides(RIFLE));sprites=0;run(3);assert(sprites==0);
     reset({{0,RIFLE}});sprites=0;open_wheel(0,LB);assert(on_screen().empty()&&sprites>0&&uploads==1);pad=0;run(2);
+    // With a gun in the bag the picture has the number too. Off the long gun only that part is drawn.
+    {
+        const float only_stow=sprite_w;reset({{0,RIFLE},{9,SHOTGUN}});press();run();assert(hides(RIFLE));left_is(SHOTGUN);sprites=0;open_wheel(0,LB);point(-1,0);
+        const float both_parts=sprite_w;assert(uploads==2&&sprites>0&&both_parts>only_stow&&wheel_hint::text==wheel_hint::Offer);
+        point(0,-1);assert(uploads==2&&wheel_hint::text==wheel_hint::Count&&sprite_w>0&&sprite_w+only_stow<=both_parts+20*4.0f/3+2);
+        pad=0;run(2);at_trunk=true;sprites=0;open_wheel(0,LB);assert(wheel_input.open&&sprites==0);at_trunk=false; // not in the trunk's menu
+        pad=0;run(2);reset({{0,RIFLE}});open_wheel(0,LB);assert(uploads==3&&sprite_w==only_stow);pad=0;run(2);uploads=1;
+    }
     // The trunk's weapon menu: no STOW and no stow. If the runner cannot tell, STOW stays.
     at_trunk=true;reset({{0,RIFLE}});run(3);sprites=0;logged.clear();open_wheel(0,LB);pad=LB|A;run(2);
     assert(wheel_input.open&&sprites==0&&on_screen().empty()&&!wheel.armed&&said("not the normal wheel"));pad=0;run();assert(place[0]==RIFLE&&!hides(RIFLE));
@@ -555,6 +594,21 @@ int main(){
     // From the wheel, and no STOW once the bag is full.
     fresh({{0,RIFLE},{9,SHOTGUN}});wheel_down=true;press();wheel_down=false;run(2);draw(SHOTGUN);run();assert(in_bag(SHOTGUN)&&point_of(RIFLE)!=99);
     both();place[0]=THIRD;assert(!can_offer_wheel_stow());
+    // The wheel shows how many guns are in the bag (issue 20), here in the simple look.
+    const auto wheel_word=[&](float down){wheel_down=true;run(1);turn_y=down;run(2);turn_y=0;wheel_hint::simple=true;return on_screen();};
+    const auto close_wheel=[&]{wheel_down=false;run(40);};
+    settings.keyboard.timing.enabled=true;
+    // Nothing in the bag: STOW as before, and no number. One gun: the number too.
+    fresh({{0,RIFLE}});assert(wheel_word(1).find("STOW")!=std::string::npos&&on_screen().find('(')==std::string::npos);close_wheel();
+    press();run();assert(in_bag(RIFLE));place[0]=SHOTGUN;std::string seen=wheel_word(1);assert(seen.rfind("BAG (1/2) ",0)==0&&seen.find("STOW")!=std::string::npos);close_wheel();
+    // Empty hands: the player sees that the gun is stored. Also on a pistol's place, with room for CUSTOMIZE.
+    fresh({{0,RIFLE}});press();run();assert(place.empty()&&wheel_word(0)=="BAG (1/2)"&&!wheel_hint::customize);assert(wheel_word(-1)=="BAG (1/2)"&&wheel_hint::customize);close_wheel();
+    // Full: only the number, and a press does nothing.
+    both();place[0]=THIRD;assert(wheel_word(1)=="BAG (2/2)"&&!wheel.armed);press();assert(!wheel.armed&&!wheel_input.offer&&place[0]==THIRD);close_wheel();
+    settings.language=Language::Spanish;assert(wheel_word(1)=="BOLSA (2/2)");close_wheel();
+    settings.language=Language::French;assert(wheel_word(1)=="SAC (2/2)");close_wheel();settings.language=Language::English;
+    // Taken back from the trunk: there is room again, so STOW is back. This was the player's video.
+    place[0]=SHOTGUN;run(10);assert(wheel_word(1).rfind("BAG (1/2) ",0)==0&&on_screen().find("STOW")!=std::string::npos);close_wheel();
     // Bag dropped, in the hand, or another one: the guns come back, not drawn. A short gap changes nothing.
     both();set_children(BAGS,{});run(3);set_children(BAGS,{BAG});run(30);assert(in_bag(RIFLE)&&in_bag(SHOTGUN));
     both();set_children(BAGS,{});run(60);assert(point_of(RIFLE)!=99&&point_of(SHOTGUN)!=99&&moves_in==2&&draws==0);clean();
