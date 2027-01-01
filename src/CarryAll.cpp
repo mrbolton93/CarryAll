@@ -1,5 +1,6 @@
-// CarryAll v0.6.1 - one-key virtual stow, with read-only inventory diagnostics.
-// VISE 1.1 ABI prefix. Only trunk_duffel.h changes the inventory: an empty duffel.
+// CarryAll v0.6.1 - one button puts a long gun in the bag, with read-only inventory diagnostics.
+// VISE 1.1 ABI prefix. Two files change the inventory: bag_store.h takes an owned gun off the body and
+// puts it back, trunk_duffel.h adds and removes an empty duffel.
 #include <windows.h>
 #include <hidsdi.h>
 #include <Xinput.h>

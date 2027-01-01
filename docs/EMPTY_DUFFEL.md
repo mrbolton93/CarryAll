@@ -1,4 +1,4 @@
-# Empty duffel from the trunk (v0.5.1)
+# Empty duffel from the trunk
 
 How the setting `EmptyDuffel` works, and what we know about bags. The code is
 `src/trunk_duffel.h`. "Observed" means seen in the running game, "community" means

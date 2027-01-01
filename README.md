@@ -76,13 +76,26 @@ A gun in your hands always goes into the bag, so draw with empty hands. If you d
 
 Walk up to your current car without a bag, open the trunk and take the empty duffel from the game's own menu. It is a normal bag: it hides a gun, holds loot, can go back in the trunk and stays in your save.
 
-- It has one of 15 designs, picked at random. In the settings you can choose mostly plain ones, or always the same one.
+- It has one of 15 designs, picked at random. You can also [choose the design](#choose-the-duffels-design).
 - A full trunk doesn't get one.
 - Come back with a bag, and the empty one is removed to make room for yours.
 - If you drop it while it is empty, it disappears. Take a new one from the trunk.
 - Opening it from the weapon wheel without loot inside makes it vanish too, even with guns in it. Walk around for about ten seconds: up to two guns come back to you, and a new duffel waits in the trunk. Take a third gun from the trunk.
 
 This feature turns itself off on game versions other than 1.0.2.1.
+
+#### Choose the duffel's design
+
+1. Open VISE Menu (`F4` or `Insert`), then **Extensions & Custom Menus** > **CarryAll**.
+2. Set **Empty duffel design** to **Specific**. A new row, **Specific duffel**, appears below it.
+3. Pick one of the 15 designs in that row.
+4. Walk about 10 meters away from your car and come back without a bag. The empty duffel in the trunk now has your design.
+
+For a surprise with fewer pink bags, set **Empty duffel design** to **Random (Less Pink)** instead.
+
+- Don't see these rows? Set **Empty duffel in your trunk** to **Always** or **With the button**.
+- If that row says **With the button**, your choice counts for the next duffel you add.
+- A duffel you already wear, or one left in the trunk from an earlier session, keeps its design. To replace it, take it out, empty it and drop it. A new one then waits in the trunk.
 
 ### Which gun it draws
 
