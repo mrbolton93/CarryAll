@@ -1,4 +1,4 @@
-// CarryAll v0.6.0 - one-key virtual stow, with read-only inventory diagnostics.
+// CarryAll v0.6.1 - one-key virtual stow, with read-only inventory diagnostics.
 // VISE 1.1 ABI prefix. Only trunk_duffel.h changes the inventory: an empty duffel.
 #include <windows.h>
 #include <hidsdi.h>
@@ -36,10 +36,11 @@
 namespace {
 namespace fs = std::filesystem;
 
-constexpr auto VERSION = "0.6.0";
+constexpr auto VERSION = "0.6.1";
 constexpr uint16_t ABI_MAJOR = 1, ABI_MINOR = 1;
 constexpr uint32_t CANDIDATE_HASH = 0x0F8B3AA4u;
 constexpr uint32_t SECOND_BAG_HASH = 0x8C703474u;
+#include "duffel_designs.h"
 // Observed shared root, per-character branch, and stable slots (not instance GUIDs).
 constexpr uint32_t INVENTORY_ROOT_HASH = 0x48C58E62u;
 constexpr uint32_t INVENTORY_ROOT_SLOT = 0xA1212100u;
@@ -154,11 +155,14 @@ fs::path snapshot_directory() {
 }
 
 // INI is loaded once on plugin initialization, from the ASI module directory.
-constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.6.0 - change these in game: VISE Menu > Extensions & Custom Menus > CarryAll.
+constexpr auto DEFAULT_INI=R"INI(; CarryAll v0.6.1 - change these in game: VISE Menu > Extensions & Custom Menus > CarryAll.
 ; Or edit the INI beside CarryAll.asi with the game closed.
 ; Reset everything: delete this file with the game closed. CarryAll writes a new one.
 ; 0 = Disabled, 1 = Enabled (for Enabled, ParachuteAsBackpack, SlingWithoutBag, DynamicDrawing and ResumeAfterVehicle).
 [Gameplay]
+; Language: for the CarryAll page in VISE Menu and STOW in the weapon wheel: Auto, English, Spanish or French.
+; Auto = the language of the game, or English if CarryAll does not have it.
+Language=Auto
 ; RetrieveMode: 0 = Draw the original weapon, 1 = Restore it to your back.
 RetrieveMode=0
 ; StowAnimation: 0 = Instant (v0.3.2), 1 = Request native animated holster.
@@ -192,6 +196,14 @@ WheelStow=1
 ; Button = the button below adds one when you stand behind your car without a bag.
 ; Off    = CarryAll never adds one.
 EmptyDuffel=Always
+; DuffelDesign: what the empty duffel looks like.
+; Random         = any of the 15 designs, all equally often.
+; RandomLessPink = plain bags most of the time, pink and loud ones rarely.
+; Specific       = always the one named in SpecificDuffel.
+DuffelDesign=Random
+; SpecificDuffel: Black, Gray, Brown, LightGray, Green, Burgundy, BlueRed, RedBlack,
+; BrownPattern, GreenCamo, SwingerClub, Floral, Pink, PinkCheetah, Eris.
+SpecificDuffel=Black
 ; Visibility check interval (50-1000 ms); vehicle persistence uses 50 ms while stowed.
 VisibilityCheckMs=250
 ; Maximum initial holster / draw confirmation wait (1000-15000 ms).
@@ -267,6 +279,8 @@ struct ControllerBinding {
     std::string primary_label="LT", secondary_label="DPadDown";
 };
 enum class EmptyDuffel { Off, Always, Button };
+enum class DuffelChoice { Random, LessPink, Specific };
+enum class Language { Auto, English, Spanish, French };
 enum class ButtonStyle { Auto, Xbox, PlayStation }; // which buttons STOW shows
 struct Settings {
     KeyboardBinding keyboard{};
@@ -278,13 +292,19 @@ struct Settings {
     Hotkey manual{'J',true,true,false,"Ctrl+Shift+J"};
     bool resume_after_vehicle=true, parachute_backpack=true, sling_without_bag=true, dynamic_drawing=true;
     EmptyDuffel empty_duffel=EmptyDuffel::Always;
+    DuffelChoice duffel_choice=DuffelChoice::Random;
+    uint32_t specific_duffel=SECOND_BAG_HASH; // an item type from DUFFEL_DESIGNS, used with Specific
     ButtonStyle button_style=ButtonStyle::Auto;
+    Language language=Language::Auto;
     int retrieve_mode=0, stow_animation=1, retrieve_animation=1;
     int long_guns_per_bag=3;
     bool wheel_stow=true;
     int visibility_check_ms=250, holster_timeout_ms=4000, vehicle_resume_timeout_ms=5000;
 };
 Settings settings;
+const char* choice_name(DuffelChoice choice) { // as in the INI
+    return choice==DuffelChoice::Specific?"Specific":choice==DuffelChoice::LessPink?"RandomLessPink":"Random";
+}
 std::string trim(std::string_view s) {
     const auto first=s.find_first_not_of(" \t\r\n");
     if (first==std::string_view::npos) return {};
@@ -374,6 +394,29 @@ bool parse_button_style(const std::string& value,ButtonStyle& out) {
     if (v=="AUTO") {out=ButtonStyle::Auto;return true;}
     if (v=="XBOX") {out=ButtonStyle::Xbox;return true;}
     if (v=="PLAYSTATION") {out=ButtonStyle::PlayStation;return true;}
+    return false;
+}
+bool parse_language(const std::string& value,Language& out) {
+    const auto v=upper(value);
+    if (v=="AUTO") {out=Language::Auto;return true;}
+    if (v=="ENGLISH") {out=Language::English;return true;}
+    if (v=="SPANISH") {out=Language::Spanish;return true;}
+    if (v=="FRENCH") {out=Language::French;return true;}
+    return false;
+}
+bool parse_duffel_choice(const std::string& value,DuffelChoice& out) {
+    const auto v=upper(value);
+    if (v=="RANDOM") {out=DuffelChoice::Random;return true;}
+    if (v=="RANDOMLESSPINK") {out=DuffelChoice::LessPink;return true;}
+    if (v=="SPECIFIC") {out=DuffelChoice::Specific;return true;}
+    return false;
+}
+// The name in any case, also with spaces ("light gray").
+bool parse_specific_duffel(const std::string& value,uint32_t& out) {
+    auto v=upper(value);
+    v.erase(std::remove(v.begin(),v.end(),' '),v.end());
+    for (const DuffelDesign& design:DUFFEL_DESIGNS)
+        if (v==upper(design.name)) {out=design.item;return true;}
     return false;
 }
 bool parse_keyboard_button(const std::string& value,Hotkey& out) {
@@ -552,6 +595,7 @@ bool apply_value(Settings& s,const std::string& sec,const std::string& key,const
         if (key=="BUTTONSTYLE") return parse_button_style(value,s.button_style);
         return parse_timing(key,value,b.timing);
     }
+    if (key=="LANGUAGE") return parse_language(value,s.language);
     if (key=="RETRIEVEMODE") return parse_int(value,s.retrieve_mode,0,1);
     if (key=="STOWANIMATION") return parse_int(value,s.stow_animation,0,1);
     if (key=="RETRIEVEANIMATION") return parse_int(value,s.retrieve_animation,0,1);
@@ -562,6 +606,8 @@ bool apply_value(Settings& s,const std::string& sec,const std::string& key,const
     if (key=="LONGGUNSPERBAG") return parse_int(value,s.long_guns_per_bag,1,3);
     if (key=="WHEELSTOW") return parse_bool(value,s.wheel_stow);
     if (key=="EMPTYDUFFEL") return parse_empty_duffel(value,s.empty_duffel);
+    if (key=="DUFFELDESIGN") return parse_duffel_choice(value,s.duffel_choice);
+    if (key=="SPECIFICDUFFEL") return parse_specific_duffel(value,s.specific_duffel);
     if (key=="VISIBILITYCHECKMS") return parse_int(value,s.visibility_check_ms,50,1000);
     if (key=="HOLSTERTIMEOUTMS") return parse_int(value,s.holster_timeout_ms,1000,15000);
     if (key=="VEHICLERESUMETIMEOUTMS") return parse_int(value,s.vehicle_resume_timeout_ms,1000,15000);
@@ -709,7 +755,9 @@ void log_bindings() {
         " | LongGunsPerBag="+std::to_string(settings.long_guns_per_bag)+
         " | WheelStow="+std::to_string(settings.wheel_stow?1:0)+
         " | EmptyDuffel="+(settings.empty_duffel==EmptyDuffel::Always?"Always":
-            settings.empty_duffel==EmptyDuffel::Button?"Button":"Off")).c_str());
+            settings.empty_duffel==EmptyDuffel::Button?"Button":"Off")+
+        " | DuffelDesign="+choice_name(settings.duffel_choice)+
+        " | SpecificDuffel="+design_name(settings.specific_duffel)).c_str());
 }
 
 bool invoke(const char* name, std::initializer_list<uint64_t> args,
@@ -2496,6 +2544,7 @@ void release_after_hot_reload() {
 // Stow from the weapon wheel. No known native tells which gun is highlighted, so a press
 // with the wheel open is only remembered: when the wheel closes, the game itself puts the
 // chosen gun in the hands, and then the normal stow runs.
+#include "languages.h"
 #include "wheel_hint.h"
 struct WheelStow {
     bool armed{}, closed{};
@@ -2544,6 +2593,7 @@ struct WheelInput {
     XINPUT_GAMEPAD sticks{};
     int place{-1};           // where the right stick last pointed; the choice stays there
     bool offer{}, on_long{}, button{}; // a gun can be stowed; one is highlighted; STOW has a button
+    bool items{};            // the page with items instead of the one with weapons
     bool here{true};         // STOW belongs on the screen now
     int moved{};             // ticks in which the game's stick was not in the middle, for the log
     bool normal{};           // the normal wheel, not the trunk's menu
@@ -2598,11 +2648,16 @@ const Hotkey& wheel_hotkey() {
     return k.timing.mode==0 && !only_held?k.secondary:k.primary;
 }
 int wheel_key() { return settings.keyboard.timing.enabled?wheel_hotkey().key:0; }
-// A long gun that is in the hands or still visible, with the player on foot.
-bool can_offer_wheel_stow() {
+// The wheel opens with the weapons, and RB switches between them and the items. No known call
+// tells which page is open, and the game's prompts stay the same. In the logs of 2026-12-29 it was
+// RB and then DROP on the bag, wheel after wheel, so the page is not remembered. The keyboard's
+// key is not known, so there both pages count as the weapons, as before.
+constexpr uint32_t OTHER_PAGE=XINPUT_GAMEPAD_RIGHT_SHOULDER;
+// A long gun that is in the hands or still visible, with the player on foot. Whether the bag has
+// room for it is a separate question.
+bool gun_for_the_bag() {
     uint64_t lo{},hi{};uint32_t id{};
     if (!get_player_inventory(lo,hi,id) || vehicle_state(lo,hi)!=VehicleState::OnFoot) return false;
-    if (!bag_store::room()) return false;
     Guid gun{};
     for (const uint32_t point:{0u,1u,BACK_LONG_GUN,OFF_HAND_LONG_GUN}) {
         if (weapon_at(lo,hi,point,gun)!=Probe::Found ||
@@ -2611,6 +2666,7 @@ bool can_offer_wheel_stow() {
     }
     return false;
 }
+bool can_offer_wheel_stow() { return bag_store::room() && gun_for_the_bag(); }
 // The wheel offers "CUSTOMIZE (A)" left of DROP for a gun with a mod on it. In 70 snapshots, the
 // carbine with mods had four children (its main part and three mods); the Hawk & Little, which
 // is not offered it, had one. So far a pattern, not a rule from the game.
@@ -2687,11 +2743,15 @@ void look_at_place(int place) {
     auto& w=wheel_input;
     uint64_t lo{},hi{};uint32_t id{};
     w.on_long=false;
+    wheel_hint::customize=place!=-1; // not known what the game shows here: leave the most room
     if ((place!=-1 && place!=BOTTOM_SLOT && place!=LEFT_SLOT) || !get_player_inventory(lo,hi,id)) return;
     std::vector<Guid> guns;
     if (place==-1) {
         Guid held{};
-        if (get_weapon_guid(lo,hi,held) && is_long_gun(id,held)) guns.push_back(held);
+        if (get_weapon_guid(lo,hi,held)) {
+            if (is_long_gun(id,held)) guns.push_back(held);
+            else {wheel_hint::customize=true;return;}
+        }
     }
     else {
         guns=carried_long_guns(lo,hi,id);
@@ -2732,10 +2792,12 @@ void track_wheel(Clock::time_point now) {
         // also tells whether to show a key or a controller button.
         const auto button=wheel_pad_button();
         w.offer=can_offer_wheel_stow();
+        w.items=false;
         w.button=w.tab?wheel_key()!=0:button!=0 && !(button&w.opener);
         w.place=-1;w.here=true;w.moved=0;w.most={};w.normal=false;
         look_at_place(-1); // until the stick moves, the wheel highlights what is in the hands
         wheel_hint::playstation=!w.tab && show_playstation_buttons();
+        wheel_hint::count_guns();
         wheel_hint::open(w.offer && w.button,button,w.tab?wheel_hotkey().label:std::string());
         // A new wheel is a new choice: a stow that still waits for a gun ends here.
         if (wheel.armed && wheel.closed) {wheel={};log("[CarryAll] Wheel stow cancelled: the wheel was opened again");}
@@ -2751,7 +2813,7 @@ void track_wheel(Clock::time_point now) {
                 w.moved,w.most[0],w.most[1],w.most[2]);
             log(msg);
         }
-        if (was_open && w.normal && (w.place==LEFT_SLOT || w.place==BOTTOM_SLOT)) {
+        if (was_open && w.normal && !w.items && (w.place==LEFT_SLOT || w.place==BOTTOM_SLOT)) {
             uint64_t lo{},hi{};
             SlotChoice choice{};
             if (get_player_inventory(lo,hi,choice.inventory)) {
@@ -2767,9 +2829,10 @@ void track_wheel(Clock::time_point now) {
         // One press, like the game's own DROP, whatever kind of press the normal button needs.
         const bool pad=(pressed&wheel_pad_button()&~w.opener)!=0;
         const bool board=key_pressed && !(w.tab && wheel_key()==VK_TAB);
+        if (was_open && (pressed&OTHER_PAGE&~w.opener) && wheel_pad_button()!=OTHER_PAGE) w.items=!w.items;
         float right=w.sticks.sThumbRX, up=w.sticks.sThumbRY;
         const int place=ask_game?game_wheel_place(right,up):wheel_place(right,up);
-        if (place>=0 && place!=w.place) {
+        if (place>=0 && place!=w.place && !w.items) {
             w.place=place;look_at_place(place);
             if (ask_game) {
                 char msg[128];
@@ -2789,10 +2852,10 @@ void track_wheel(Clock::time_point now) {
         if (trunk && !slot_guns.empty() && get_player_inventory(lo,hi,id) &&
             vehicle_state(lo,hi)==VehicleState::OnFoot && slot_guns.erase(id))
             log("[CarryAll] Wheel slots forgotten: the guns can be moved in this menu");
-        const bool here=w.offer && w.on_long && w.normal;
-        if (here!=w.here) {w.here=here;if (!here && w.offer && w.on_long) log("[CarryAll] Wheel text: STOW hidden, this is not the normal wheel");}
+        const bool weapons=w.normal && !w.items, here=w.offer && w.on_long && weapons;
+        if (here!=w.here) {w.here=here;if (!here && w.offer && w.on_long) log(w.items?"[CarryAll] Wheel text: STOW hidden, the items are open":"[CarryAll] Wheel text: STOW hidden, this is not the normal wheel");}
         if (((was_open && pad) || board) && here) wheel_button();
-        wheel_hint::text=!here || !w.button?wheel_hint::None:wheel.armed?wheel_hint::Chosen:wheel_hint::Offer;
+        wheel_hint::text=!weapons?wheel_hint::None:!here || !w.button?wheel_hint::Count:wheel.armed?wheel_hint::Chosen:wheel_hint::Offer;
     }
     wheel_hint::tick();
 }
@@ -2965,7 +3028,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     catch (...) {close_controller();log("[CarryAll] XInput initialization failed; keyboard still available");}
     const auto status=api->register_tick(api->ctx,on_tick,nullptr,&tick);
     if (status!=VISE_OK) { close_controller();api=nullptr;return status; }
-    log("[CarryAll] ASI v0.6.0 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
+    log("[CarryAll] ASI v0.6.1 initialized (back bag or visible parachute); built " __DATE__ " " __TIME__);
     return VISE_OK;
 }
 

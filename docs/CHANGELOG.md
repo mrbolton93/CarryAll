@@ -3,6 +3,32 @@
 Newest first. "Pending" notes in older entries describe the state at that
 version; later entries record the results.
 
+## v0.6.1 — Spanish and French, and a bag count
+
+- New first row **Language / Idioma / Langue** on the CarryAll page in VISE Menu, and `Language` in
+  `[Gameplay]`: `Auto` (default), `English`, `Spanish` (issue 18) or `French`. `Auto` follows the language of
+  the game, and is English if CarryAll does not have that language.
+- The page is translated, and STOW in the weapon wheel says GUARDAR or RANGER. The page changes
+  after you close the menu once.
+- `CarryAll.ini` and the log stay in English. An INI without `Language` works as before.
+- STOW no longer overlaps the game's own words when the game is in Spanish or French (issue 20).
+  Its place now follows the language of the game.
+- The weapon wheel shows how many guns are in the bag, such as BAG (2/3), beside STOW (issue 20). It
+  also shows with empty hands, so you can check that a gun is stored. With BAG (3/3) the bag is
+  full and STOW is gone. It belongs to `WheelStow`.
+- With a controller, STOW no longer shows on the wheel's items page.
+- Fixed: no new duffel after yours vanished. Opening a duffel without loot from the weapon wheel makes
+  it vanish, also with guns in it, and it still does. But the game kept counting it as worn, so the
+  trunk never got a new one. Now, after ten seconds and a few steps, up to two guns come back to you
+  and the trunk gets a new duffel. A third gun is in the trunk.
+- New setting **Empty duffel design** (`DuffelDesign`): any design, mostly plain ones, or always the one
+  in `SpecificDuffel`. The default is any design, as before.
+
+Tested live 2026-12-31 with a controller on Larp More Better: the page and STOW in all three languages, STOW's
+place with the game in each of them, the bag count, a random and a chosen design, and the vanished duffel with
+one and with three guns. A duffel with loot did not vanish when it was opened. Not confirmed: mostly plain
+designs, keyboard and mouse, and whether the game also lets an empty duffel vanish without CarryAll.
+
 ## v0.6.0 — guns really in the bag, three per duffel and PlayStation buttons
 
 Guns really in the bag:

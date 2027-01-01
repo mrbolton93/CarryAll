@@ -20,6 +20,8 @@ CarryAll is a single-player GTA VI mod that lets you hide a long gun in the duff
 - **Stow from the weapon wheel.** Highlight a long gun and press STOW, right beside DROP.
 - **Draw the right gun.** With empty hands, the button picks a weapon to suit the situation.
 - **Drive with it hidden.** The gun stays hidden when you get in and out of vehicles.
+- **See what's in the bag.** The weapon wheel shows a count, such as BAG (2/3).
+- **English, Spanish and French.** CarryAll follows the language of your game, or the one you pick.
 - **Play your way.** Use keyboard, Xbox or PlayStation controller, and change the buttons if they clash with another mod.
 
 ## Controls
@@ -74,10 +76,11 @@ A gun in your hands always goes into the bag, so draw with empty hands. If you d
 
 Walk up to your current car without a bag, open the trunk and take the empty duffel from the game's own menu. It is a normal bag: it hides a gun, holds loot, can go back in the trunk and stays in your save.
 
-- It has one of 15 designs, picked at random.
+- It has one of 15 designs, picked at random. In the settings you can choose mostly plain ones, or always the same one.
 - A full trunk doesn't get one.
 - Come back with a bag, and the empty one is removed to make room for yours.
 - If you drop it while it is empty, it disappears. Take a new one from the trunk.
+- Opening it from the weapon wheel without loot inside makes it vanish too, even with guns in it. Walk around for about ten seconds: up to two guns come back to you, and a new duffel waits in the trunk. Take a third gun from the trunk.
 
 This feature turns itself off on game versions other than 1.0.2.1.
 
@@ -105,6 +108,8 @@ Hide the first gun, hold the next one and press the button again. A duffel holds
 2. Press **D-pad Down**, or **2** on the keyboard. STOW turns gray. Press again to cancel.
 3. Close the wheel on that gun. You draw it, and CarryAll puts it away.
 
+Beside STOW you see how many guns are in the bag, such as BAG (2/3). The count also shows with empty hands. At BAG (3/3) the bag is full, so STOW is gone.
+
 STOW uses your own CarryAll buttons, so it changes with them. It shows only while a long gun you can hide is highlighted.
 
 Open the wheel with the keyboard and STOW shows your key. With a controller it shows Xbox or PlayStation buttons. If it picks the wrong ones, set **STOW button style** in the settings.
@@ -121,9 +126,11 @@ These are the main settings by their name in the file, with the default in bold:
 
 | Setting | Options |
 |---|---|
+| `Language` | **`Auto`**: the language of the game, or English if CarryAll doesn't have it. `English`, `Spanish` or `French`: always that one |
 | `EmptyDuffel` | **`Always`**: one waits in your trunk. `Button`: press the button behind your car to add one. `Off`: never |
+| `DuffelDesign` | **`Random`**: any of the 15 designs. `RandomLessPink`: mostly plain ones. `Specific`: always the one in `SpecificDuffel` |
 | `LongGunsPerBag` | `1`, `2` or **`3`**: how many long guns a duffel can hold |
-| `WheelStow` | **`1`**: STOW in the weapon wheel. `0`: off |
+| `WheelStow` | **`1`**: STOW and the bag count in the weapon wheel. `0`: off |
 | `ParachuteAsBackpack` | **`1`**: a visible parachute can hide a gun. `0`: duffels only |
 | `SlingWithoutBag` | **`1`**: sling the gun in plain sight without a bag. `0`: do nothing |
 | `DynamicDrawing` | **`1`**: pick a gun when your hands are empty. `0`: only draw the gun the button put away |

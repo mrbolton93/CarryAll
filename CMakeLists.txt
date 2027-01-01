@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(CarryAll VERSION 0.6.0 LANGUAGES CXX)
+project(CarryAll VERSION 0.6.1 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "CarryAll requires a Windows x64 compiler and the separately obtained VISE SDK. For Linux mock tests see tests/run-mock.sh.")
@@ -18,6 +18,9 @@ add_library(CarryAll MODULE src/CarryAll.cpp)
 target_include_directories(CarryAll PRIVATE "${CARRYALL_SDK_DIR}/include")
 target_compile_features(CarryAll PRIVATE cxx_std_20)
 target_compile_definitions(CarryAll PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(MSVC)
+    target_compile_options(CarryAll PRIVATE /utf-8) # accented letters in src/languages.h
+endif()
 target_link_libraries(CarryAll PRIVATE user32 gdi32 hid)
 set_target_properties(CarryAll PROPERTIES
     PREFIX ""

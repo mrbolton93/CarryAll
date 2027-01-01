@@ -11,7 +11,9 @@ taken from another project, "offline" means only tested with pretend data.
 2. Check that the player is on foot, near the car, and has no bag.
 3. Find the trunk record under the car's record. Its item tells the size.
 4. Stop if a duffel with nothing inside is there, or if no place is free.
-5. Ask the game to add one duffel item in the first free place. The color is random.
+5. Ask the game to add one duffel item in the first free place. `DuffelDesign` says which
+   design: `Random` (equal chances), `RandomLessPink` (the weights in `src/duffel_designs.h`)
+   or `Specific` (the one in `SpecificDuffel`).
 6. Wait until its record shows up. "Accepted" alone only means queued.
 
 When the player comes to the car with a bag (v0.5.1), the empty duffel is removed with
@@ -19,6 +21,10 @@ the game's own request to take one item away (`TAKE_AWAY`). Its
 record is read again first: right type, nothing inside, in this trunk, no gun bound to
 it. It is gone once its record can no longer be read. A bag that was taken out at the
 trunk does not count as "coming with a bag", because the trunk menu may still be open.
+
+When the player chooses another `Specific` design, the bag that CarryAll added last is changed the next
+time they come to the car without a bag (only with `Always`): it is removed the same way, and
+the new one is added. Any other empty duffel stays, whatever its design.
 
 The game's own menu does the rest: it takes the bag out, shows it and stores it.
 
@@ -96,9 +102,16 @@ Kerosene (`tools/re/wardrobe_audit/flags.json`).
   A blue bag with loot did lose its record on a drop and got a new GUID on pickup.
 - CarryAll removes such a leftover (`check_dropped`): exactly one carried bag, a duffel
   with nothing inside, whose object was attached to the player and then stays loose for
-  three seconds. Limits: with two carried bags, or after loading a save made with a
-  leftover, nothing is removed. Object model `CC8B2EC5037E818D`, MurmurHash3 of
-  `prop_am_con_bag_player_duffle_01a` (Kerosene's object list), confirmed live.
+  three seconds. Limit: with two carried bags nothing is removed. Object model
+  `CC8B2EC5037E818D`, MurmurHash3 of `prop_am_con_bag_player_duffle_01a` (Kerosene's object list), confirmed live.
+
+- A carried empty duffel can also lose its object while the item stays listed as worn (live,
+  2026-12-31, each time its contents were opened from the weapon wheel). It vanishes as soon as
+  the button is pressed, also with guns in it, because those are not in the bag's record. One with
+  loot inside stays. `lost()` treats it as a leftover after ten seconds on foot and three meters
+  from that place. Live 2026-12-31: the gun came back, the item was removed and a new duffel
+  appeared. When a save loads, the game itself moves a carried bag to the trunk.
+  Not known: whether the game does the same without CarryAll.
 
 - `INVENTORY::_REMOVE_INVENTORY_ITEM_BY_GUID` (`3785B81DE362C478`) refuses empty duffels at
   once, dropped or in the trunk (live, 2026-12-28). It sets the item's owner to 0, which

@@ -1,6 +1,6 @@
 # Roadmap
 
-## Working now (v0.6.0)
+## Working now (v0.6.1)
 
 - [x] One button really puts a long gun in the bag and takes the same one out again, with
       its ammo and attachments.
@@ -16,6 +16,9 @@
 - [x] Settings page in VISE Menu. Tested live 2026-12-29.
 - [x] Three long guns per duffel, one per parachute.
 - [x] STOW in the weapon wheel, with keyboard, Xbox or PlayStation buttons.
+- [x] A count in the weapon wheel of the guns in the bag.
+- [x] English, Spanish and French.
+- [x] A setting for the empty duffel's design.
 - [x] DualSense and DualShock 4 read directly.
 - [x] Local rolling log, exact refusal reasons and on-demand snapshots.
 
@@ -23,6 +26,8 @@
 
 - [x] Publish v0.4.0.
 - [ ] Confirm with the reporter of issue 1 that the new version works.
+- [ ] Issue 20: find out from the reporter's log why one long gun was not stowed.
+- [ ] Keep an empty duffel from vanishing when it is opened from the weapon wheel.
 - [ ] DualSense over Bluetooth and DualShock 4: wait for a player's report (issue 12).
 - [ ] Weapon wheel: confirm in the game that STOW follows a PlayStation controller and shows its buttons by itself.
 - [ ] Test on runners other than Larp More Better.
