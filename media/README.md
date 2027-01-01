@@ -1,6 +1,7 @@
 # Media
 
-Screenshots for the README and release notes. PNG or JPG, one folder per version:
+Banners, logos and icons, and screenshots for the README and release notes. Screenshots are
+PNG or JPG, in one folder per version:
 
 ```text
 media/v0.5.1/empty-duffel-in-trunk.png

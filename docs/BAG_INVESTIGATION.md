@@ -1,7 +1,7 @@
 # Bag diagnostics
 
-How to report a refused stow, take a snapshot and compare snapshots. Current
-findings about bags and slots are in HANDOFF.md section 7.
+How to report a refused stow, take a snapshot and compare snapshots. What is
+known about bags and slots is in API_REFERENCE.md and EMPTY_DUFFEL.md.
 
 ## Reporting a refused stow
 
@@ -46,7 +46,7 @@ that an item does not exist.
 Change one thing between two snapshots, then compare the full CSV files:
 
 ```powershell
-Set-Location C:\Games\Mods\CarryAll
+# In the project folder:
 .\tools\Compare-Snapshots.ps1 -Before 'C:\path\snapshot-A.csv' -After 'C:\path\snapshot-B.csv'
 .\tools\Compare-Bags.ps1 -Before 'C:\path\snapshot-A.csv' -After 'C:\path\snapshot-B.csv'
 ```

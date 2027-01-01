@@ -2,7 +2,7 @@
 
 ## ABI 1.1 baseline
 
-Header: sdk\VISE-Offline-Luau-0.1.0-windows-x64\include\vise.h.
+Header: `include/vise.h` in the VISE SDK.
 Use VISE_PLUGIN_ENTRY / VISE_PLUGIN_SHUTDOWN. Verify ABI major/minor and prefix size through resolve_native_name; check pointers. Use register_tick and unregister_tick; execute natives on the gameplay callback. A native call context has size, arg_count, return_count, flags (zero), args[] and returns[].
 
 - Ped handle: two uint64_t argument/return slots (128-bit); zero in both halves is invalid.
@@ -45,7 +45,7 @@ Use VISE_PLUGIN_ENTRY / VISE_PLUGIN_SHUTDOWN. Verify ABI major/minor and prefix 
 
 ## Inventory record layout
 
-Source: local reference/lib/wardrobe_shop.luau (equip_granted_guid_live); v0.2.3/v0.2.4 game tests.
+Source: VISE's wardrobe_shop.luau (equip_granted_guid_live) and game tests of v0.2.3 and v0.2.4.
 
 | Offset | Meaning or hypothesis |
 |---|---|
@@ -72,7 +72,8 @@ Do not infer additional semantics from unverified offsets.
 - https://gta6.gg/natives/0xA71ADD9A96D61DDE/ lists GET_PED_WEAPON_GUID_AT_ATTACH_POINT with ped handle, GUID out pointer, integer and bool. The integer's other semantics are uncertain. In v0.2.6 the target matched exactly one point, 9, and concealment worked. v0.3.0 requires this unique match.
 - https://gta6.gg/natives/0xA3F368F3981DE533/ lists _SET_PED_WEAPON_ATTACH_POINT_VISIBILITY as ped, attach point integer, bool. VI Emotes independently uses this call (https://github.com/skicarver522/VI-Emotes/blob/main/scripts/lib/vi_emotes_wpn.luau). Point 9 worked for the tested weapon in v0.2.6; other points are not established.
 - v0.3.0 new experimental calls: WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH (h->u32) and WEAPON::SET_CURRENT_PED_WEAPON (h,u32,b,i32,b,b,i32 in the existing reference and VI Emotes). Selection change is requested, then verified by the original GUID reaching point 9. Verify automatic holstering in-game; manual fallback uses the proven path.
-- No direct inventory transfer, capacity increase or police logic is part of this prototype.
+- CarryAll has no capacity increase or police logic. Since v0.6.0 an owned gun leaves the body with the
+  two calls in the table above; the empty duffel's calls are in EMPTY_DUFFEL.md.
 
 ## Vehicle transitions (v0.3.1, live-tested through v0.3.7)
 
@@ -105,14 +106,14 @@ Do not infer additional semantics from unverified offsets.
 
 ## v0.3.3 entry/draw revision
 
-- VISE's [getting-started guide](https://github.com/letilav0/VISE/blob/main/docs/getting-started.md) documents target `1.0.2.1` and the `plugins/` layout. The local runtime manifest previously supplied by the tester records VISE 1.0.0, ABI 1.1, target_build 1.0.2.1. The separately extracted SDK 1.0.1 headers declare ABI 1.10. These are distinct identifiers. CarryAll advertises ABI 1.1 and checks the size-tagged prefix, not a minimum VISE release version.
+- VISE's [getting-started guide](https://github.com/letilav0/VISE/blob/main/docs/getting-started.md) documents target `1.0.2.1` and the `plugins/` layout. The runtime manifest used in these tests records VISE 1.0.0, ABI 1.1, target_build 1.0.2.1. The separately extracted SDK 1.0.1 headers declare ABI 1.10. These are distinct identifiers. CarryAll advertises ABI 1.1 and checks the size-tagged prefix, not a minimum VISE release version.
 - Additional optional vehicle probe: `PED::IS_PED_GETTING_INTO_A_VEHICLE`, 0xA8DDB87144F9D4D4, two ped cells -> bool. [Community native signature](https://gta6.gg/natives/0xA8DDB87144F9D4D4/). Resolved by name; failure does not replace the existing two probes. A false entry predicate alone does not prove the player is on foot.
 - At 50 ms while stowed with vehicle persistence on, reassert only an existing override during `ChildChanged`, verifying original item, unique attachment, hands clear, same ped/inventory and previously verified bag parent. Initial 750 ms gap; confirm entry according to the probes and extend it once by configured VehicleResumeTimeoutMs. Never acquire a new override in the absent-bag gap. An empty parent, failed read, different/ambiguous attachment or expiration removes the override. No permanent vehicle-entry immunity or native render hook.
 - `SET_CURRENT_PED_WEAPON_BY_GUID` remains the proven eight-cell call; [signature reference](https://gta6.gg/natives/0xC2A86DC7ED046A01/). Its BOOL at native cell 3 is now 0 for RetrieveAnimation=1, 1 for instant. The exact flag semantics in the GUID variant are not confirmed by that reference; treat it as a test of normal engine selection, not as a proven unsling-animation API. The same GUID must appear in hand before confirmation.
 
 ## v0.3.3 ownership revision — observed tree
 
-The user controlled Jason (inventory `C0000003`) for three snapshots, with one carried bag, the same bag handed off to Lucia, then one bag per character. The shared inventory root is hash `48C58E62`, slot `A1212100`; both observed depth-1 character branches use hash `4F31C2D3`. Jason's branch slot `D07C7F8D` changed from one to zero to one occupied bag; Lucia's slot `DEA71BFA` changed from zero to one to one. Earlier inventory `C0000002` carried-bag/drop/pickup snapshots also track the Lucia-side parent. This establishes the mapping used by the patch; later live tests confirmed it while controlling each character. The bag container is `ADD53A2D`, slot `5E21B84F`. Two observed bag hashes `0F8B3AA4` and `8C703474` share child slot `2A0DE6F6` in the final both-bags snapshot. The latter is accepted only in the verified carried-bag context, not merely wherever that hash appears. A handoff reissued the bag GUID. No per-session GUIDs are embedded.
+Three snapshots were taken as Jason (inventory `C0000003`), with one carried bag, the same bag handed off to Lucia, then one bag per character. The shared inventory root is hash `48C58E62`, slot `A1212100`; both observed depth-1 character branches use hash `4F31C2D3`. Jason's branch slot `D07C7F8D` changed from one to zero to one occupied bag; Lucia's slot `DEA71BFA` changed from zero to one to one. Earlier inventory `C0000002` carried-bag/drop/pickup snapshots also track the Lucia-side parent. This establishes the mapping used by the patch; later live tests confirmed it while controlling each character. The bag container is `ADD53A2D`, slot `5E21B84F`. Two observed bag hashes `0F8B3AA4` and `8C703474` share child slot `2A0DE6F6` in the final both-bags snapshot. The latter is accepted only in the verified carried-bag context, not merely wherever that hash appears. A handoff reissued the bag GUID. No per-session GUIDs are embedded.
 
 Quick stow ascends the weapon's ancestry to the matched zero-parent root, reads its direct children, follows only the matching character branch and requires exactly one occupied, single-child bag container. `bag_status` checks the exact live container, owning branch, root, item hash, slot and GUID; this applies to manual stow, initial holster, draw and maintenance. A known wrong owner cancels stow immediately; unverifiable owner data cannot sustain an override, and normal bounded vehicle recovery can resume only with the original verified bag. Full diagnostic snapshots still traverse both branches, mark both recognized bag variants at the known slot, and prepare manual stow only for a verified owned bag. (v0.3.5 later added two carried bags; v0.3.7 removed the item hash check.)
 
@@ -133,7 +134,7 @@ Both protagonists use back slot 2A0DE6F6 and hand slot 42ED18B0 beneath
 ADD53A2D:5E21B84F. Live sequential handoff snapshots confirm fill-back-first,
 hand-first transfer and GUID regeneration. Slot assignments also swapped on
 Lucia without changing GUIDs. Two trunk types observed: hash 37055C7C
-(two-slot vehicle reported by user) and C6986959 (ten-slot vehicle), both at
+(two-slot vehicle) and C6986959 (ten-slot vehicle), both at
 23C538BE. Stored children used 334BDC73, 0082F6E2 and 4161789E; three independent
 bags persisted in ten-slot vehicle. Slot 23C538BE is not globally exclusive;
 storage hints do not grant eligibility. Capacity is not derived from a
@@ -146,7 +147,7 @@ the secondary hand slot is not an eligibility source. Manual preparation binds t
 verified back GUID. A confirmed back-to-hand slot move on foot cancels, as does a
 different selected back GUID. Existing vehicle transient back-hash grace is
 only for the original already-applied override. No new game native signatures
-or inventory writes. See HANDOFF.md for complete current findings.
+or inventory writes were added in that version.
 
 ## Vehicle hand-slot carry (v0.3.6)
 
@@ -160,8 +161,7 @@ the original stayed on the back and the second bag stayed in hand.
 
 ## Bag item hashes are types, not an allowlist (v0.3.7)
 
-Observed back-slot item hashes so far: 0F8B3AA4, 8C703474 and 970D49AE. Assume
-there are more. Eligibility uses owner branch, container ADD53A2D / 5E21B84F and
+The 15 known duffel types are listed in EMPTY_DUFFEL.md. Assume there are more. Eligibility uses owner branch, container ADD53A2D / 5E21B84F and
 slot 2A0DE6F6; the known hashes remain only as diagnostic report signals. The
 snapshot candidate column now means any record in the back slot.
 
@@ -197,7 +197,7 @@ changed: offset 0x28 of the record with hash 02874CE7, slot C4DE1C03, read
   (h,h->b); these signatures come from VISE's body_prop.luau.
 - Confirmed live, not used by the mod: WEAPON::_GET_MAX_AMMO_IN_CLIP_BY_GUID
   0x8110F5FB7875F2D7 (i32 inventory id, buf GUID -> i32), signature from the
-  local reference caller test_custom_weapon_mod.luau. It matched the on-screen full
+  script test_custom_weapon_mod.luau. It matched the on-screen full
   magazine for three holstered guns, including a pistol with 17 instead of 15.
   GET_MAX_AMMO_IN_CLIP (h,u32->i32) returned the same values.
 - Attach points, confirmed live and in VISE's published table: 2 = primary pistol,

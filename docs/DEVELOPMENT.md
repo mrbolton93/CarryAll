@@ -2,13 +2,10 @@
 
 ## Verified environment
 
-- Project: C:\Games\Mods\CarryAll
-- Launcher/runtime: America's Launcher, Larp More Better; VISE bundle manifest version 1.0.0, target game build 1.0.2.1, ABI 1.1.
-- SDK: release v1.0.1 archive extracted as sdk\VISE-Offline-Luau-0.1.0-windows-x64; headers declare ABI 1.10.
+- Runner: Larp More Better with game version 1.0.2.1. CarryAll was tested with VISE 1.0.0 and 1.2.1.
+- SDK: release v1.0.1, extracted as `sdk/VISE-Offline-Luau-0.1.0-windows-x64`; its headers declare ABI 1.10.
 - Visual Studio 2026 Community, MSVC 19.52 x64, CMake 4.3.1.
-- Git and VS Code are installed.
 - Native C++20 ASI; use a size-checked ABI 1.1 prefix against the newer SDK. Never call slots after resolve_native_name without confirming runtime support.
-- The original offline test host loaded v0.2.0 successfully (host ABI 1.10). In-game ABI 1.1 also worked.
 - Set info->size = sizeof(*info) in plugin init; do not expect host to initialize this output field.
 
 ## Build from source
@@ -52,11 +49,11 @@ Do not publish a package before it has passed a real Windows SDK build and in-ga
 testing. Keep the SDK, launcher and game files, builds, releases, saves, logs,
 inventory snapshots and personal settings out of Git.
 
-## Build and deploy
+## Install a build
 
-One command: .\build.ps1 from project root. It initializes VS tools if necessary, configures CMake, builds x64 Release, verifies exports, and packages versioned ASI. Add `-Install` to also
-copy CarryAll.asi into the Larp More Better plugins folder (`-PluginsDir` for
-another runner). It never copies the INI. Without `-Install` nothing is deployed. Retain previous releases. Do not restore capacity-control experiments unintentionally.
+`.\build.ps1 -Install` also copies CarryAll.asi into the Larp More Better plugins folder
+(`-PluginsDir` for another runner). It never copies the INI. Without `-Install` nothing
+is installed.
 
 ## Hot loading (developer option)
 
@@ -82,7 +79,7 @@ Limits: 8,192 unique records, 32,768 child probes, 8,192 children per record, de
 
 A completed CSV has a matching summary.txt with root stop reason, counts and status. "complete" means the reachable tree was traversed within limits, not proof of the entire character inventory. If the root cannot be located, start with the same weapon next time. Do not alter the bag/player state while scanning. No atomic game snapshot is available; streaming/state updates could change data during collection.
 
-The scanner uses record layouts shown in user-supplied wardrobe code. Hash/slot/GUID were verified for a weapon; child count and traversal worked in v0.2.4. Equipped byte was misleading for the weapon tested. Raw 128-byte records are exported without assigning meanings to additional offsets. The comparison script diffs structural fields and shows candidate subtrees, not quantity interpretations or raw-byte-only changes.
+The record layout is in API_REFERENCE.md. Hash, slot and GUID were verified for a weapon. Equipped byte was misleading for the weapon tested. Raw 128-byte records are exported without assigning meanings to additional offsets. The comparison script diffs structural fields and shows candidate subtrees, not quantity interpretations or raw-byte-only changes.
 
 ## Tests
 
